@@ -44,7 +44,7 @@ function FileTypeIcon({ node, className = 'w-5 h-5' }) {
     return <Folder className={`${className} text-sky-400 fill-sky-400/20`} />;
   }
   const ext = (node.extension || '').toLowerCase();
-  if (['.wdoc', '.wsheet', '.csv'].includes(ext)) {
+  if (['.wdoc', '.wsheet', '.wslide', '.csv'].includes(ext)) {
     return <FileSpreadsheet className={`${className} text-emerald-400`} />;
   }
   if (['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.wav', '.mp4', '.webm'].includes(ext)) {

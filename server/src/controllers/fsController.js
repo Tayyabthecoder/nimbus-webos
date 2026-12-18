@@ -24,6 +24,7 @@ function inferMimeType(ext, type) {
     '.csv': 'text/csv',
     '.wdoc': 'application/vnd.webos.doc+json',
     '.wsheet': 'application/vnd.webos.sheet+json',
+    '.wslide': 'application/vnd.webos.slide+json',
   };
   return map[ext] || 'text/plain';
 }

@@ -185,7 +185,7 @@ export function Desktop() {
               <div className="w-11 h-11 rounded-xl os-glass flex items-center justify-center shadow-lg group-hover:scale-105 transition">
                 {node.type === 'folder' ? (
                   <Folder className="w-6 h-6 text-sky-400 fill-sky-400/20" />
-                ) : ['.wdoc', '.wsheet', '.csv'].includes((node.extension || '').toLowerCase()) ? (
+                ) : ['.wdoc', '.wsheet', '.wslide', '.csv'].includes((node.extension || '').toLowerCase()) ? (
                   <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
                 ) : node.gridFsId ? (
                   <Film className="w-6 h-6 text-rose-400" />

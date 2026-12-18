@@ -84,6 +84,7 @@ export function PublicSharePage({ token }) {
 
   let parsedDoc = null;
   let parsedSheet = null;
+  let parsedSlides = null;
   if (file && !file.isBinary && ext === '.wdoc') {
     try {
       parsedDoc = JSON.parse(file.content || '{}');
@@ -95,6 +96,12 @@ export function PublicSharePage({ token }) {
       parsedSheet = JSON.parse(file.content || '{}');
     } catch {
       parsedSheet = null;
+    }
+  } else if (file && !file.isBinary && ext === '.wslide') {
+    try {
+      parsedSlides = JSON.parse(file.content || '{}');
+    } catch {
+      parsedSlides = null;
     }
   }
 
@@ -194,6 +201,21 @@ export function PublicSharePage({ token }) {
               ) : parsedDoc ? (
                 <div className="prose prose-invert max-w-none text-sm text-slate-200">
                   {renderTipTapBlocks(parsedDoc)}
+                </div>
+              ) : parsedSlides?.slides ? (
+                <div className="space-y-4">
+                  {parsedSlides.slides.map((slide, idx) => (
+                    <div
+                      key={slide.id || idx}
+                      className="rounded-2xl border border-white/15 bg-gradient-to-br from-slate-900 to-slate-800 p-6 space-y-2"
+                    >
+                      <p className="text-[10px] font-mono text-slate-400">Slide {idx + 1}</p>
+                      <h2 className="text-lg font-bold text-sky-400">{slide.title}</h2>
+                      <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
+                        {slide.body}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               ) : parsedSheet ? (
                 <div className="overflow-auto">

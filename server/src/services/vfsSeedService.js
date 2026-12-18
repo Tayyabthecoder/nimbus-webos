@@ -129,6 +129,23 @@ export async function seedUserWorkspace(userId, username) {
     },
   });
 
+  const sampleWslide = JSON.stringify({
+    slides: [
+      {
+        id: 'slide_intro',
+        title: 'WebOS — Cloud Desktop OS',
+        body: '• MERN Stack + MongoDB GridFS Media Streaming\n• Multi-Window Desktop & Process Manager\n• Per-User Quotas, Public Share Links & Live Sync',
+        theme: 'slate',
+      },
+      {
+        id: 'slide_arch',
+        title: 'Core Architecture',
+        body: '• Client Kernel: Zustand Stores (Process, Window, VFS, System)\n• Backend Kernel: Express + Mongoose + GridFSBucket\n• Sandboxed Terminal with Web Worker JS Runner',
+        theme: 'emerald',
+      },
+    ],
+  });
+
   await FsNode.insertMany([
     {
       userId,
@@ -179,6 +196,16 @@ export async function seedUserWorkspace(userId, username) {
       extension: '.wsheet',
       size: Buffer.byteLength(sampleWsheet, 'utf8'),
       content: sampleWsheet,
+    },
+    {
+      userId,
+      name: 'webos-overview.wslide',
+      type: 'file',
+      parentId: documentsDir._id,
+      mimeType: 'application/vnd.webos.slide+json',
+      extension: '.wslide',
+      size: Buffer.byteLength(sampleWslide, 'utf8'),
+      content: sampleWslide,
     },
   ]);
 
