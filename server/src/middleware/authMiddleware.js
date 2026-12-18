@@ -2,13 +2,11 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
 /**
- * Verify JWT Bearer token from Authorization header and attach user to req.user.
+ * Verify JWT Bearer token from Authorization header (or optional query token for media streaming)
+ * and attach user to req.user.
  */
-export async function verifyToken(req, res, next) {
+async function authenticateFromToken(token, req, res, next) {
   try {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-
     if (!token) {
       return res.status(401).json({ message: 'Authentication required' });
     }
@@ -26,4 +24,17 @@ export async function verifyToken(req, res, next) {
   } catch (err) {
     return res.status(401).json({ message: 'Invalid or expired token' });
   }
+}
+
+export async function verifyToken(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  return authenticateFromToken(token, req, res, next);
+}
+
+export async function verifyMediaToken(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const queryToken = typeof req.query.token === 'string' ? req.query.token : null;
+  return authenticateFromToken(bearerToken || queryToken, req, res, next);
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useSystemStore } from '../../store/useSystemStore.js';
 import { useVfsStore } from '../../store/useVfsStore.js';
@@ -66,6 +67,7 @@ export function FileExplorerApp({ win }) {
   const copyNode = useVfsStore((s) => s.copyNode);
   const deletePermanent = useVfsStore((s) => s.deletePermanent);
   const emptyTrash = useVfsStore((s) => s.emptyTrash);
+  const uploadFile = useVfsStore((s) => s.uploadFile);
   const openFileNode = useVfsStore((s) => s.openFileNode);
   const addToast = useSystemStore((s) => s.addToast);
 
@@ -78,6 +80,8 @@ export function FileExplorerApp({ win }) {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const uploadInputRef = useRef(null);
 
   // Modal state for Create / Rename / Properties
   const [modal, setModal] = useState(null);
@@ -184,6 +188,17 @@ export function FileExplorerApp({ win }) {
       setModal(null);
     } catch {
       // Toast handled in store
+    }
+  };
+
+  const handleUploadFiles = async (fileList) => {
+    if (!fileList || fileList.length === 0 || trashView) return;
+    for (const file of Array.from(fileList)) {
+      try {
+        await uploadFile(file, currentFolderId);
+      } catch {
+        // toast handled in store
+      }
     }
   };
 
@@ -371,6 +386,25 @@ export function FileExplorerApp({ win }) {
                   <FilePlus className="w-3.5 h-3.5 text-amber-400" />
                   <span className="hidden sm:inline">File</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => uploadInputRef.current?.click()}
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)] transition"
+                  title="Upload to GridFS"
+                >
+                  <Upload className="w-3.5 h-3.5 text-rose-400" />
+                  <span className="hidden sm:inline">Upload</span>
+                </button>
+                <input
+                  ref={uploadInputRef}
+                  type="file"
+                  multiple
+                  onChange={(e) => {
+                    handleUploadFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
               </>
             )}
 
@@ -391,7 +425,22 @@ export function FileExplorerApp({ win }) {
 
         {/* File Canvas */}
         <div
-          className="flex-1 overflow-y-auto p-3.5"
+          className={`flex-1 overflow-y-auto p-3.5 transition ${
+            isDraggingOver ? 'ring-2 ring-inset ring-[var(--accent)] bg-[var(--accent)]/5' : ''
+          }`}
+          onDragOver={(e) => {
+            if (trashView) return;
+            e.preventDefault();
+            setIsDraggingOver(true);
+          }}
+          onDragLeave={() => setIsDraggingOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDraggingOver(false);
+            if (!trashView) {
+              handleUploadFiles(e.dataTransfer.files);
+            }
+          }}
           onClick={() => {
             setSelectedId(null);
             setContextMenu(null);

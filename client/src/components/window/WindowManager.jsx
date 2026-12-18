@@ -1,6 +1,10 @@
+import { CalculatorApp } from '../../apps/Calculator/CalculatorApp.jsx';
 import { FileExplorerApp } from '../../apps/FileExplorer/FileExplorerApp.jsx';
+import { MediaViewerApp } from '../../apps/MediaViewer/MediaViewerApp.jsx';
+import { NotepadApp } from '../../apps/Notepad/NotepadApp.jsx';
 import { SettingsApp } from '../../apps/Settings/SettingsApp.jsx';
 import { TaskManagerApp } from '../../apps/TaskManager/TaskManagerApp.jsx';
+import { TerminalApp } from '../../apps/Terminal/TerminalApp.jsx';
 import { useWindowStore } from '../../store/useWindowStore.js';
 import { AppPlaceholder } from './AppPlaceholder.jsx';
 import { WindowFrame } from './WindowFrame.jsx';
@@ -10,6 +14,14 @@ function renderAppBody(win) {
   switch (win.appId) {
     case 'file-explorer':
       return <FileExplorerApp win={win} />;
+    case 'notepad':
+      return <NotepadApp win={win} />;
+    case 'calculator':
+      return <CalculatorApp win={win} />;
+    case 'terminal':
+      return <TerminalApp win={win} />;
+    case 'media-viewer':
+      return <MediaViewerApp win={win} />;
     case 'task-manager':
       return <TaskManagerApp win={win} />;
     case 'settings':
@@ -17,7 +29,7 @@ function renderAppBody(win) {
     case 'office-suite':
       return <AppPlaceholder win={win} phaseLabel="Phase 4" />;
     default:
-      return <AppPlaceholder win={win} phaseLabel="Phase 3" />;
+      return <AppPlaceholder win={win} phaseLabel="Phase 4" />;
   }
 }
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { fsApi } from '../api/fsApi.js';
+import { mediaApi } from '../api/mediaApi.js';
 import { resolveAppIdForExtension } from '../config/appRegistry.js';
 import { useProcessStore } from './useProcessStore.js';
 import { useSystemStore } from './useSystemStore.js';
@@ -188,6 +189,29 @@ export const useVfsStore = create((set, get) => ({
         message: err.message,
         type: 'error',
       });
+    }
+  },
+
+  uploadFile: async (file, parentId = null) => {
+    useSystemStore.setState({ syncStatus: 'syncing' });
+    try {
+      const { node } = await mediaApi.upload(file, parentId);
+      set((state) => ({ nodes: [...state.nodes, node] }));
+      useSystemStore.setState({ syncStatus: 'synced' });
+      useSystemStore.getState().addToast({
+        title: 'Upload Complete',
+        message: `${node.name} saved to MongoDB GridFS.`,
+        type: 'success',
+      });
+      return node;
+    } catch (err) {
+      useSystemStore.setState({ syncStatus: 'error' });
+      useSystemStore.getState().addToast({
+        title: 'Upload Failed',
+        message: err.message,
+        type: 'error',
+      });
+      throw err;
     }
   },
 
