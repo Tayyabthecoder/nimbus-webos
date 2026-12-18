@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, FileText, Film, Folder } from 'lucide-react';
 import { getAppById } from '../../config/appRegistry.js';
 import { getWallpaperStyle } from '../../config/wallpapers.js';
@@ -15,20 +15,74 @@ import { StatusBar } from './StatusBar.jsx';
 export function Desktop() {
   const wallpaper = useSystemStore((s) => s.wallpaper);
   const desktopIcons = useSystemStore((s) => s.desktopIcons);
+  const windowSession = useSystemStore((s) => s.windowSession);
+  const updateDesktopIconPosition = useSystemStore((s) => s.updateDesktopIconPosition);
   const toggleLauncher = useSystemStore((s) => s.toggleLauncher);
   const launchApp = useProcessStore((s) => s.launchApp);
+  const restoreWindowSession = useProcessStore((s) => s.restoreWindowSession);
 
   const nodes = useVfsStore((s) => s.nodes);
+  const hydrated = useVfsStore((s) => s.hydrated);
   const fetchTree = useVfsStore((s) => s.fetchTree);
   const getRootFolderByName = useVfsStore((s) => s.getRootFolderByName);
   const getChildren = useVfsStore((s) => s.getChildren);
   const openFileNode = useVfsStore((s) => s.openFileNode);
 
   const [contextMenu, setContextMenu] = useState(null);
+  const [draggingIcon, setDraggingIcon] = useState(null); // { id, x, y }
+  const sessionRestoredRef = useRef(false);
 
   useEffect(() => {
     fetchTree();
   }, [fetchTree]);
+
+  useEffect(() => {
+    if (hydrated && !sessionRestoredRef.current) {
+      sessionRestoredRef.current = true;
+      if (windowSession && windowSession.length > 0) {
+        restoreWindowSession(windowSession);
+      }
+    }
+  }, [hydrated, windowSession, restoreWindowSession]);
+
+  const startIconDrag = (item, e) => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = item.x ?? 24;
+    const origY = item.y ?? 24;
+    let moved = false;
+
+    const onMove = (moveEvent) => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true;
+      const maxX = Math.max(16, window.innerWidth - 96);
+      const maxY = Math.max(16, window.innerHeight - 160);
+      const nextX = Math.max(12, Math.min(origX + dx, maxX));
+      const nextY = Math.max(12, Math.min(origY + dy, maxY));
+      setDraggingIcon({ id: item.id, x: nextX, y: nextY });
+    };
+
+    const onUp = (upEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (moved) {
+        const dx = upEvent.clientX - startX;
+        const dy = upEvent.clientY - startY;
+        const maxX = Math.max(16, window.innerWidth - 96);
+        const maxY = Math.max(16, window.innerHeight - 160);
+        const snappedX = Math.round(Math.max(12, Math.min(origX + dx, maxX)) / 16) * 16;
+        const snappedY = Math.round(Math.max(12, Math.min(origY + dy, maxY)) / 16) * 16;
+        setDraggingIcon(null);
+        updateDesktopIconPosition(item.id, snappedX, snappedY);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -62,27 +116,33 @@ export function Desktop() {
 
       {/* Desktop Icon Canvas */}
       <main className="relative flex-1 p-5 pb-20">
-        <div className="flex flex-col flex-wrap gap-3 content-start h-full max-w-md">
-          {desktopIcons.map((item) => {
-            const app = getAppById(item.target);
-            if (!app) return null;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onDoubleClick={() => launchApp(app.id)}
-                className="group w-20 py-2.5 px-1.5 rounded-xl flex flex-col items-center gap-1.5 hover:bg-white/10 focus:bg-white/15 focus:outline-none transition"
-              >
-                <div className="w-11 h-11 rounded-xl os-glass flex items-center justify-center shadow-lg group-hover:scale-105 transition">
-                  <AppIcon name={app.icon} className="w-6 h-6" color={app.color} />
-                </div>
-                <span className="text-[11px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] text-center leading-tight line-clamp-2">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
+        {desktopIcons.map((item) => {
+          const app = getAppById(item.target);
+          if (!app) return null;
+          const pos =
+            draggingIcon && draggingIcon.id === item.id
+              ? { x: draggingIcon.x, y: draggingIcon.y }
+              : { x: item.x ?? 24, y: item.y ?? 24 };
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onPointerDown={(e) => startIconDrag(item, e)}
+              onDoubleClick={() => launchApp(app.id)}
+              style={{ left: pos.x, top: pos.y }}
+              className="group absolute w-20 py-2.5 px-1.5 rounded-xl flex flex-col items-center gap-1.5 hover:bg-white/10 focus:bg-white/15 focus:outline-none transition-[background-color]"
+            >
+              <div className="w-11 h-11 rounded-xl os-glass flex items-center justify-center shadow-lg group-hover:scale-105 transition">
+                <AppIcon name={app.icon} className="w-6 h-6" color={app.color} />
+              </div>
+              <span className="text-[11px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] text-center leading-tight line-clamp-2">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
 
+        <div className="absolute right-5 top-5 bottom-20 flex flex-col flex-wrap-reverse gap-3 content-start">
           {desktopVfsItems.map((node) => (
             <button
               key={node._id}

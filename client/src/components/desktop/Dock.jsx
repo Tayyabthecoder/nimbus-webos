@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Pin, PinOff, Play, XCircle } from 'lucide-react';
 import { APP_REGISTRY } from '../../config/appRegistry.js';
 import { useProcessStore } from '../../store/useProcessStore.js';
 import { useSystemStore } from '../../store/useSystemStore.js';
@@ -6,13 +8,21 @@ import { AppIcon } from '../ui/AppIcon.jsx';
 
 export function Dock() {
   const pinnedApps = useSystemStore((s) => s.pinnedApps);
+  const togglePinApp = useSystemStore((s) => s.togglePinApp);
   const windows = useWindowStore((s) => s.windows);
   const focusedWindowId = useWindowStore((s) => s.focusedWindowId);
   const focusWindow = useWindowStore((s) => s.focusWindow);
   const minimizeWindow = useWindowStore((s) => s.minimizeWindow);
   const launchApp = useProcessStore((s) => s.launchApp);
+  const terminateProcess = useProcessStore((s) => s.terminateProcess);
 
-  const dockApps = pinnedApps
+  const [dockMenu, setDockMenu] = useState(null); // { app, x, y }
+
+  const runningUnpinnedIds = Array.from(
+    new Set(windows.map((w) => w.appId).filter((id) => !pinnedApps.includes(id)))
+  );
+
+  const dockApps = [...pinnedApps, ...runningUnpinnedIds]
     .map((id) => APP_REGISTRY.find((app) => app.id === id))
     .filter(Boolean);
 
@@ -52,6 +62,11 @@ export function Dock() {
               key={app.id}
               type="button"
               onClick={() => handleAppClick(app.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDockMenu({ app, x: e.clientX, y: e.clientY });
+              }}
               className={`group relative flex flex-col items-center justify-center w-11 h-11 rounded-xl hover:bg-[var(--surface-hover)] hover:-translate-y-1 transition-all duration-150 ${
                 isFocused ? 'bg-[var(--surface-hover)]' : ''
               }`}
@@ -75,6 +90,65 @@ export function Dock() {
           );
         })}
       </nav>
+
+      {dockMenu && (
+        <>
+          <div className="fixed inset-0 z-[9100]" onClick={() => setDockMenu(null)} />
+          <div
+            className="fixed z-[9200] w-48 os-glass rounded-xl p-1.5 shadow-2xl animate-os-in text-xs"
+            style={{
+              left: Math.max(12, Math.min(dockMenu.x - 80, window.innerWidth - 200)),
+              bottom: 72,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                handleAppClick(dockMenu.app.id);
+                setDockMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
+            >
+              <Play className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>Open / Focus</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                togglePinApp(dockMenu.app.id);
+                setDockMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
+            >
+              {pinnedApps.includes(dockMenu.app.id) ? (
+                <>
+                  <PinOff className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                  <span>Unpin from Dock</span>
+                </>
+              ) : (
+                <>
+                  <Pin className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Pin to Dock</span>
+                </>
+              )}
+            </button>
+            {windows.some((w) => w.appId === dockMenu.app.id) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targets = windows.filter((w) => w.appId === dockMenu.app.id);
+                  for (const w of targets) terminateProcess(w.pid);
+                  setDockMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-rose-500/15 text-rose-400 text-left mt-0.5"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Close Windows</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

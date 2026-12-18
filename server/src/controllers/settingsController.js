@@ -7,6 +7,7 @@ const ALLOWED_SETTING_KEYS = [
   'wallpaper',
   'pinnedApps',
   'desktopIcons',
+  'windowSession',
 ];
 
 /**

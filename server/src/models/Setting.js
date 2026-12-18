@@ -30,6 +30,22 @@ const desktopIconSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const windowSessionSchema = new mongoose.Schema(
+  {
+    appId: { type: String, required: true },
+    title: { type: String, default: '' },
+    x: { type: Number, default: 80 },
+    y: { type: Number, default: 60 },
+    width: { type: Number, default: 720 },
+    height: { type: Number, default: 480 },
+    isMinimized: { type: Boolean, default: false },
+    isMaximized: { type: Boolean, default: false },
+    snapState: { type: String, enum: ['none', 'left', 'right'], default: 'none' },
+    launchProps: { type: mongoose.Schema.Types.Mixed, default: {} },
+  },
+  { _id: false }
+);
+
 const settingSchema = new mongoose.Schema(
   {
     userId: {
@@ -58,6 +74,10 @@ const settingSchema = new mongoose.Schema(
     desktopIcons: {
       type: [desktopIconSchema],
       default: DEFAULT_DESKTOP_ICONS,
+    },
+    windowSession: {
+      type: [windowSessionSchema],
+      default: [],
     },
   },
   { timestamps: true }

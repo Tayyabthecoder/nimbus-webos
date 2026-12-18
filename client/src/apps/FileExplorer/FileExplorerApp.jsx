@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   ChevronRight,
+  ClipboardPaste,
   Copy,
   Edit3,
   File,
@@ -20,6 +21,7 @@ import {
   List,
   Monitor,
   RotateCcw,
+  Scissors,
   Search,
   Trash2,
   Upload,
@@ -73,6 +75,9 @@ export function FileExplorerApp({ win }) {
   const uploadFile = useVfsStore((s) => s.uploadFile);
   const openFileNode = useVfsStore((s) => s.openFileNode);
   const addToast = useSystemStore((s) => s.addToast);
+  const vfsClipboard = useSystemStore((s) => s.vfsClipboard);
+  const setVfsClipboard = useSystemStore((s) => s.setVfsClipboard);
+  const clearVfsClipboard = useSystemStore((s) => s.clearVfsClipboard);
 
   const initialFolderId = win.launchProps?.initialFolderId || null;
 
@@ -205,6 +210,47 @@ export function FileExplorerApp({ win }) {
     }
   };
 
+  const handlePasteClipboard = async () => {
+    if (!vfsClipboard || trashView) return;
+    try {
+      for (const id of vfsClipboard.nodeIds) {
+        if (vfsClipboard.mode === 'copy') {
+          await copyNode(id, currentFolderId);
+        } else if (vfsClipboard.mode === 'cut') {
+          await updateNode(id, { parentId: currentFolderId });
+        }
+      }
+      addToast({
+        title: vfsClipboard.mode === 'copy' ? 'Pasted Copy' : 'Moved Item',
+        message: `${vfsClipboard.nodeIds.length} item(s) pasted here.`,
+        type: 'success',
+      });
+      if (vfsClipboard.mode === 'cut') {
+        clearVfsClipboard();
+      }
+    } catch {
+      // toast handled in store
+    }
+  };
+
+  const handleExplorerKeyDown = (e) => {
+    if (trashView || modal) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedId) {
+      e.preventDefault();
+      setVfsClipboard('copy', [selectedId]);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x' && selectedId) {
+      e.preventDefault();
+      setVfsClipboard('cut', [selectedId]);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && vfsClipboard) {
+      e.preventDefault();
+      handlePasteClipboard();
+    }
+  };
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [currentFolderId, trashView]);
+
   const sidebarLinks = [
     { label: 'Home (/)', icon: Home, folderId: null, isTrash: false, active: !trashView && currentFolderId === null },
     desktopDir && {
@@ -239,7 +285,11 @@ export function FileExplorerApp({ win }) {
   ].filter(Boolean);
 
   return (
-    <div className="h-full flex text-xs text-[var(--text-primary)] relative">
+    <div
+      tabIndex={0}
+      onKeyDown={handleExplorerKeyDown}
+      className="h-full flex text-xs text-[var(--text-primary)] relative focus:outline-none"
+    >
       {/* Sidebar */}
       <aside className="w-44 shrink-0 border-r border-[var(--border-subtle)] bg-black/15 p-2.5 flex flex-col justify-between">
         <div className="space-y-0.5">
@@ -398,6 +448,17 @@ export function FileExplorerApp({ win }) {
                   <Upload className="w-3.5 h-3.5 text-rose-400" />
                   <span className="hidden sm:inline">Upload</span>
                 </button>
+                {vfsClipboard && (
+                  <button
+                    type="button"
+                    onClick={handlePasteClipboard}
+                    className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)] hover:text-slate-950 border border-[var(--accent)]/30 font-medium transition"
+                    title={`Paste (${vfsClipboard.mode})`}
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Paste</span>
+                  </button>
+                )}
                 <input
                   ref={uploadInputRef}
                   type="file"
@@ -580,6 +641,38 @@ export function FileExplorerApp({ win }) {
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
                 >
                   <Edit3 className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Rename
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetNode = contextMenu.node;
+                    setContextMenu(null);
+                    setVfsClipboard('copy', [targetNode._id]);
+                    addToast({
+                      title: 'Copied to Clipboard',
+                      message: `${targetNode.name} ready to paste (Ctrl+V).`,
+                      type: 'info',
+                    });
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Copy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetNode = contextMenu.node;
+                    setContextMenu(null);
+                    setVfsClipboard('cut', [targetNode._id]);
+                    addToast({
+                      title: 'Cut to Clipboard',
+                      message: `${targetNode.name} marked for move (Ctrl+V).`,
+                      type: 'info',
+                    });
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
+                >
+                  <Scissors className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Cut
                 </button>
                 <button
                   type="button"
