@@ -6,6 +6,9 @@ export const APP_REGISTRY = [
     color: '#38BDF8',
     description: 'Browse MongoDB Virtual File System & upload media',
     defaultSize: { width: 860, height: 540 },
+    minSize: { width: 520, height: 360 },
+    allowMultiple: true,
+    baseMemoryMB: 48,
     supportedExtensions: [],
   },
   {
@@ -15,7 +18,10 @@ export const APP_REGISTRY = [
     color: '#F59E0B',
     description: 'Multi-tab plain text & markdown editor',
     defaultSize: { width: 720, height: 500 },
-    supportedExtensions: ['.txt', '.md', '.log', '.js', '.json'],
+    minSize: { width: 420, height: 300 },
+    allowMultiple: true,
+    baseMemoryMB: 34,
+    supportedExtensions: ['.txt', '.md', '.log', '.js', '.json', '.css', '.html'],
   },
   {
     id: 'office-suite',
@@ -24,6 +30,9 @@ export const APP_REGISTRY = [
     color: '#10B981',
     description: '2-in-1 Docs & Sheets productivity studio',
     defaultSize: { width: 920, height: 600 },
+    minSize: { width: 560, height: 400 },
+    allowMultiple: true,
+    baseMemoryMB: 86,
     supportedExtensions: ['.wdoc', '.wsheet', '.csv'],
   },
   {
@@ -33,7 +42,10 @@ export const APP_REGISTRY = [
     color: '#F43F5E',
     description: 'Images, audio, and GridFS video streaming',
     defaultSize: { width: 780, height: 520 },
-    supportedExtensions: ['.png', '.jpg', '.jpeg', '.webp', '.mp3', '.wav', '.mp4', '.webm'],
+    minSize: { width: 440, height: 340 },
+    allowMultiple: true,
+    baseMemoryMB: 64,
+    supportedExtensions: ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.wav', '.mp4', '.webm'],
   },
   {
     id: 'terminal',
@@ -42,6 +54,9 @@ export const APP_REGISTRY = [
     color: '#22D3EE',
     description: 'VFS shell & process control (ls, cd, ps, kill)',
     defaultSize: { width: 700, height: 440 },
+    minSize: { width: 440, height: 280 },
+    allowMultiple: true,
+    baseMemoryMB: 28,
     supportedExtensions: [],
   },
   {
@@ -50,7 +65,10 @@ export const APP_REGISTRY = [
     icon: 'Calculator',
     color: '#818CF8',
     description: 'Standard & scientific calculator with history',
-    defaultSize: { width: 360, height: 500 },
+    defaultSize: { width: 360, height: 510 },
+    minSize: { width: 320, height: 440 },
+    allowMultiple: false,
+    baseMemoryMB: 22,
     supportedExtensions: [],
   },
   {
@@ -59,7 +77,10 @@ export const APP_REGISTRY = [
     icon: 'Activity',
     color: '#FB7185',
     description: 'Monitor running processes, PIDs & End Task',
-    defaultSize: { width: 680, height: 460 },
+    defaultSize: { width: 700, height: 460 },
+    minSize: { width: 480, height: 320 },
+    allowMultiple: false,
+    baseMemoryMB: 36,
     supportedExtensions: [],
   },
   {
@@ -69,10 +90,19 @@ export const APP_REGISTRY = [
     color: '#94A3B8',
     description: 'Themes, wallpapers, profile & storage stats',
     defaultSize: { width: 760, height: 520 },
+    minSize: { width: 540, height: 380 },
+    allowMultiple: false,
+    baseMemoryMB: 40,
     supportedExtensions: [],
   },
 ];
 
 export function getAppById(appId) {
   return APP_REGISTRY.find((app) => app.id === appId) || null;
+}
+
+export function resolveAppIdForExtension(extension) {
+  const ext = (extension || '').toLowerCase();
+  const match = APP_REGISTRY.find((app) => app.supportedExtensions.includes(ext));
+  return match ? match.id : 'notepad';
 }

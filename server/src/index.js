@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { connectDB, getDBStatus } from './config/db.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
+import fsRoutes from './routes/fsRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -36,6 +37,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/fs', fsRoutes);
 app.use('/api/settings', settingsRoutes);
 
 app.use(notFoundHandler);

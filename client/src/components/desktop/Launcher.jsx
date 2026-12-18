@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
-import { CornerDownLeft, Search } from 'lucide-react';
+import { CornerDownLeft, FileText, Folder, Search } from 'lucide-react';
 import { APP_REGISTRY } from '../../config/appRegistry.js';
+import { useProcessStore } from '../../store/useProcessStore.js';
 import { useSystemStore } from '../../store/useSystemStore.js';
+import { useVfsStore } from '../../store/useVfsStore.js';
 import { AppIcon } from '../ui/AppIcon.jsx';
 
 export function Launcher() {
   const launcherOpen = useSystemStore((s) => s.launcherOpen);
   const setLauncherOpen = useSystemStore((s) => s.setLauncherOpen);
-  const openAppPreview = useSystemStore((s) => s.openAppPreview);
+  const launchApp = useProcessStore((s) => s.launchApp);
+  const nodes = useVfsStore((s) => s.nodes);
+  const openFileNode = useVfsStore((s) => s.openFileNode);
+  const getFullPath = useVfsStore((s) => s.getFullPath);
 
   const [query, setQuery] = useState('');
 
@@ -17,23 +22,44 @@ export function Launcher() {
 
   if (!launcherOpen) return null;
 
-  const filtered = APP_REGISTRY.filter(
+  const q = query.trim().toLowerCase();
+
+  const matchingApps = APP_REGISTRY.filter(
     (app) =>
-      app.name.toLowerCase().includes(query.toLowerCase()) ||
-      app.description.toLowerCase().includes(query.toLowerCase())
-  );
+      !q ||
+      app.name.toLowerCase().includes(q) ||
+      app.description.toLowerCase().includes(q)
+  ).map((app) => ({ kind: 'app', id: app.id, app }));
+
+  const matchingFiles = q
+    ? nodes
+        .filter((n) => !n.isTrashed && n.name.toLowerCase().includes(q))
+        .slice(0, 6)
+        .map((node) => ({ kind: 'node', id: node._id, node }))
+    : [];
+
+  const results = [...matchingApps, ...matchingFiles];
+
+  const activateResult = (item) => {
+    setLauncherOpen(false);
+    if (item.kind === 'app') {
+      launchApp(item.app.id);
+    } else {
+      openFileNode(item.node);
+    }
+  };
 
   const handleKeyDown = (e) => {
     if (e.key === 'Escape') {
       setLauncherOpen(false);
-    } else if (e.key === 'Enter' && filtered.length > 0) {
-      openAppPreview(filtered[0].id);
+    } else if (e.key === 'Enter' && results.length > 0) {
+      activateResult(results[0]);
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-24 px-4 bg-black/40 backdrop-blur-sm"
+      className="fixed inset-0 z-[9500] flex items-start justify-center pt-24 px-4 bg-black/40 backdrop-blur-sm"
       onClick={() => setLauncherOpen(false)}
     >
       <div
@@ -48,7 +74,7 @@ export function Launcher() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search WebOS apps..."
+            placeholder="Search WebOS apps & VFS files..."
             className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none"
           />
           <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono text-[var(--text-secondary)]">
@@ -56,34 +82,57 @@ export function Launcher() {
           </kbd>
         </div>
 
-        <div className="p-2 max-h-80 overflow-y-auto">
-          {filtered.length === 0 ? (
+        <div className="p-2 max-h-80 overflow-y-auto space-y-0.5">
+          {results.length === 0 ? (
             <p className="text-center py-8 text-xs text-[var(--text-secondary)]">
-              No matching apps found
+              No matching apps or files found
             </p>
           ) : (
-            filtered.map((app, index) => (
+            results.map((item, index) => (
               <button
-                key={app.id}
+                key={`${item.kind}_${item.id}`}
                 type="button"
-                onClick={() => openAppPreview(app.id)}
+                onClick={() => activateResult(item)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition ${
                   index === 0 ? 'bg-[var(--surface-hover)]' : 'hover:bg-[var(--surface-hover)]'
                 }`}
               >
-                <div className="w-9 h-9 rounded-xl bg-black/20 border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                  <AppIcon name={app.icon} className="w-5 h-5" color={app.color} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    {app.name}
-                  </p>
-                  <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                    {app.description}
-                  </p>
-                </div>
+                {item.kind === 'app' ? (
+                  <>
+                    <div className="w-9 h-9 rounded-xl bg-black/20 border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                      <AppIcon name={item.app.icon} className="w-5 h-5" color={item.app.color} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        {item.app.name}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {item.app.description}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-9 h-9 rounded-xl bg-black/20 border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                      {item.node.type === 'folder' ? (
+                        <Folder className="w-5 h-5 text-sky-400" />
+                      ) : (
+                        <FileText className="w-5 h-5 text-amber-400" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                        {item.node.name}
+                      </p>
+                      <p className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
+                        {getFullPath(item.node._id)}
+                      </p>
+                    </div>
+                  </>
+                )}
+
                 {index === 0 && (
-                  <CornerDownLeft className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                  <CornerDownLeft className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
                 )}
               </button>
             ))

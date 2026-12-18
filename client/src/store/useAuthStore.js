@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { authApi } from '../api/authApi.js';
 import { getStoredToken, setStoredToken } from '../api/client.js';
+import { useProcessStore } from './useProcessStore.js';
 import { useSystemStore } from './useSystemStore.js';
+import { useVfsStore } from './useVfsStore.js';
 
 export const useAuthStore = create((set) => ({
   user: null,
@@ -113,6 +115,8 @@ export const useAuthStore = create((set) => ({
 
   logout: () => {
     setStoredToken(null);
+    useProcessStore.getState().resetProcesses();
+    useVfsStore.getState().resetVfs();
     useSystemStore.getState().resetSettings();
     set({
       user: null,

@@ -18,7 +18,9 @@ import {
 import { getAppById } from '../../config/appRegistry.js';
 import { ACCENT_COLORS, WALLPAPERS } from '../../config/wallpapers.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { useProcessStore } from '../../store/useProcessStore.js';
 import { useSystemStore } from '../../store/useSystemStore.js';
+import { useWindowStore } from '../../store/useWindowStore.js';
 
 export function StatusBar() {
   const { user, lockScreen, logout } = useAuthStore();
@@ -28,13 +30,14 @@ export function StatusBar() {
     wallpaper,
     syncStatus,
     notifications,
-    activeAppPreview,
     updateSettings,
     toggleLauncher,
-    openAppPreview,
     markAllNotificationsRead,
     clearNotifications,
   } = useSystemStore();
+  const launchApp = useProcessStore((s) => s.launchApp);
+  const windows = useWindowStore((s) => s.windows);
+  const focusedWindowId = useWindowStore((s) => s.focusedWindowId);
 
   const [now, setNow] = useState(() => new Date());
   const [openMenu, setOpenMenu] = useState(null);
@@ -45,7 +48,8 @@ export function StatusBar() {
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const activeApp = activeAppPreview ? getAppById(activeAppPreview) : null;
+  const focusedWin = windows.find((w) => w.id === focusedWindowId && !w.isMinimized);
+  const activeApp = focusedWin ? getAppById(focusedWin.appId) : null;
 
   const togglePopover = (name) => {
     if (name === 'notifications') markAllNotificationsRead();
@@ -56,12 +60,12 @@ export function StatusBar() {
     <>
       {openMenu && (
         <div
-          className="fixed inset-0 z-40"
+          className="fixed inset-0 z-[9100]"
           onClick={() => setOpenMenu(null)}
         />
       )}
 
-      <header className="relative z-50 h-8 px-3 flex items-center justify-between os-glass border-x-0 border-t-0 text-xs">
+      <header className="relative z-[9200] h-8 px-3 flex items-center justify-between os-glass border-x-0 border-t-0 text-xs">
         {/* Left: OS Menu + Focused App */}
         <div className="flex items-center gap-2.5">
           <div className="relative">
@@ -88,7 +92,7 @@ export function StatusBar() {
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    openAppPreview('settings');
+                    launchApp('settings');
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
                 >

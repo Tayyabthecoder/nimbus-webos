@@ -1,39 +1,67 @@
-import { Image, Lock, RefreshCw, Settings, Terminal } from 'lucide-react';
+import { Activity, FolderPlus, Image, Lock, RefreshCw, Settings, Terminal } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { useProcessStore } from '../../store/useProcessStore.js';
 import { useSystemStore } from '../../store/useSystemStore.js';
+import { useVfsStore } from '../../store/useVfsStore.js';
 
 export function ContextMenu({ position, onClose }) {
-  const openAppPreview = useSystemStore((s) => s.openAppPreview);
+  const launchApp = useProcessStore((s) => s.launchApp);
+  const fetchTree = useVfsStore((s) => s.fetchTree);
+  const createNode = useVfsStore((s) => s.createNode);
+  const getRootFolderByName = useVfsStore((s) => s.getRootFolderByName);
   const addToast = useSystemStore((s) => s.addToast);
   const lockScreen = useAuthStore((s) => s.lockScreen);
 
   if (!position) return null;
 
+  const handleNewDesktopFolder = async () => {
+    const desktopDir = getRootFolderByName('Desktop');
+    if (!desktopDir) return;
+    const suffix = Math.floor(100 + Math.random() * 900);
+    await createNode({
+      name: `Folder-${suffix}`,
+      type: 'folder',
+      parentId: desktopDir._id,
+    });
+  };
+
   const items = [
+    {
+      label: 'New Desktop Folder',
+      icon: FolderPlus,
+      action: handleNewDesktopFolder,
+    },
     {
       label: 'Open Terminal',
       icon: Terminal,
-      action: () => openAppPreview('terminal'),
+      action: () => launchApp('terminal'),
+    },
+    {
+      label: 'Task Manager',
+      icon: Activity,
+      action: () => launchApp('task-manager'),
     },
     {
       label: 'Personalize Wallpaper',
       icon: Image,
-      action: () => openAppPreview('settings'),
+      action: () => launchApp('settings'),
     },
     {
       label: 'System Settings',
       icon: Settings,
-      action: () => openAppPreview('settings'),
+      action: () => launchApp('settings'),
     },
     {
-      label: 'Refresh Desktop',
+      label: 'Refresh Desktop & VFS',
       icon: RefreshCw,
-      action: () =>
+      action: async () => {
+        await fetchTree();
         addToast({
           title: 'Desktop Refreshed',
-          message: 'Shell state synchronized.',
+          message: 'VFS synced with MongoDB.',
           type: 'info',
-        }),
+        });
+      },
     },
     {
       label: 'Lock Screen',
@@ -44,12 +72,12 @@ export function ContextMenu({ position, onClose }) {
 
   return (
     <>
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="fixed inset-0 z-[9100]" onClick={onClose} />
       <div
-        className="fixed z-50 w-52 os-glass rounded-xl p-1.5 shadow-2xl animate-os-in text-xs"
+        className="fixed z-[9200] w-52 os-glass rounded-xl p-1.5 shadow-2xl animate-os-in text-xs"
         style={{
           left: Math.min(position.x, window.innerWidth - 220),
-          top: Math.min(position.y, window.innerHeight - 210),
+          top: Math.min(position.y, window.innerHeight - 250),
         }}
       >
         {items.map((item) => {

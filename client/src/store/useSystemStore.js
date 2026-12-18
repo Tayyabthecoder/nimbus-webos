@@ -42,7 +42,6 @@ export const useSystemStore = create((set, get) => ({
     },
   ],
   launcherOpen: false,
-  activeAppPreview: null,
 
   hydrateSettings: (settings) => {
     const merged = { ...DEFAULT_SETTINGS, ...(settings || {}) };
@@ -61,7 +60,6 @@ export const useSystemStore = create((set, get) => ({
     applyThemeToDOM(DEFAULT_SETTINGS.theme, DEFAULT_SETTINGS.accentColor);
     set({
       ...DEFAULT_SETTINGS,
-      activeAppPreview: null,
       launcherOpen: false,
       syncStatus: 'synced',
     });
@@ -133,7 +131,4 @@ export const useSystemStore = create((set, get) => ({
 
   setLauncherOpen: (open) => set({ launcherOpen: open }),
   toggleLauncher: () => set((state) => ({ launcherOpen: !state.launcherOpen })),
-
-  openAppPreview: (appId) => set({ activeAppPreview: appId, launcherOpen: false }),
-  closeAppPreview: () => set({ activeAppPreview: null }),
 }));
