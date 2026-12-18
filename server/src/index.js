@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { connectDB, getDBStatus } from './config/db.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { startCleanupScheduler } from './services/cleanupService.js';
 import authRoutes from './routes/authRoutes.js';
 import fsRoutes from './routes/fsRoutes.js';
 import mediaRoutes from './routes/mediaRoutes.js';
@@ -48,6 +49,7 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await connectDB();
+    startCleanupScheduler();
   } catch (err) {
     console.warn(
       '[Server] Starting without active MongoDB connection:',

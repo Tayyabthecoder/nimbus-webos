@@ -70,6 +70,7 @@ export function OfficeSuiteApp({ win }) {
   const createNode = useVfsStore((s) => s.createNode);
   const updateNode = useVfsStore((s) => s.updateNode);
   const updateProcessTitle = useProcessStore((s) => s.updateProcessTitle);
+  const setProcessDirty = useProcessStore((s) => s.setProcessDirty);
   const addToast = useSystemStore((s) => s.addToast);
 
   const initialNode = win.launchProps?.fileNodeId
@@ -93,11 +94,12 @@ export function OfficeSuiteApp({ win }) {
   const [saveFolderId, setSaveFolderId] = useState('');
 
   useEffect(() => {
+    setProcessDirty(win.pid, dirty);
     updateProcessTitle(
       win.pid,
       `${fileName}${dirty ? ' *' : ''} — Office Suite`
     );
-  }, [fileName, dirty, win.pid, updateProcessTitle]);
+  }, [fileName, dirty, win.pid, updateProcessTitle, setProcessDirty]);
 
   const officeFiles = useMemo(
     () =>

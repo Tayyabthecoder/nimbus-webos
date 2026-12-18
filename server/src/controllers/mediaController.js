@@ -3,6 +3,7 @@ import path from 'path';
 import { Readable } from 'stream';
 import { getGridFSBucket } from '../config/db.js';
 import FsNode from '../models/FsNode.js';
+import { assertWithinQuota, getUserQuotaLimit } from '../services/quotaService.js';
 
 async function resolveUniqueFilename(userId, parentId, originalName) {
   const ext = path.extname(originalName);
@@ -33,6 +34,8 @@ export async function uploadMedia(req, res) {
   if (!req.file) {
     return res.status(400).json({ message: 'No file provided in "file" field' });
   }
+
+  await assertWithinQuota(req.user, req.file.size);
 
   let resolvedParentId = null;
   if (req.body.parentId) {
@@ -123,6 +126,8 @@ export async function getMediaStats(req, res) {
       mediaBytes,
       mediaCount,
       totalFiles: nodes.length,
+      storageLimitBytes: getUserQuotaLimit(req.user),
+      plan: req.user.plan || (req.user.role === 'guest' ? 'guest' : 'free'),
     },
   });
 }

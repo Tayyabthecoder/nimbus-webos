@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Check, HardDrive, Image, Lock, LogOut, Moon, Palette, Sun, User } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Check, HardDrive, Image, KeyRound, Lock, LogOut, Moon, Palette, Sun, Upload, User } from 'lucide-react';
+import { mediaApi } from '../../api/mediaApi.js';
 import { ACCENT_COLORS, WALLPAPERS } from '../../config/wallpapers.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { useSystemStore } from '../../store/useSystemStore.js';
@@ -9,15 +10,77 @@ function formatBytes(bytes) {
   if (!bytes) return '0 B';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function SettingsApp() {
-  const { user, lockScreen, logout } = useAuthStore();
-  const { theme, accentColor, wallpaper, updateSettings } = useSystemStore();
+  const { user, lockScreen, logout, changePassword } = useAuthStore();
+  const { theme, accentColor, wallpaper, updateSettings, addToast } = useSystemStore();
   const nodes = useVfsStore((s) => s.nodes);
+  const uploadFile = useVfsStore((s) => s.uploadFile);
+  const getRootFolderByName = useVfsStore((s) => s.getRootFolderByName);
 
   const [tab, setTab] = useState('appearance');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwLoading, setPwLoading] = useState(false);
+  const [uploadingWp, setUploadingWp] = useState(false);
+  const wpInputRef = useRef(null);
+
+  const imageNodes = useMemo(
+    () =>
+      nodes.filter(
+        (n) =>
+          n.type === 'file' &&
+          !n.isTrashed &&
+          n.gridFsId &&
+          (n.mimeType?.startsWith('image/') ||
+            ['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes((n.extension || '').toLowerCase()))
+      ),
+    [nodes]
+  );
+
+  const handleUploadWallpaper = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingWp(true);
+    try {
+      const mediaDir = getRootFolderByName('Media');
+      const created = await uploadFile(file, mediaDir?._id || null);
+      if (created?.gridFsId) {
+        await updateSettings({ wallpaper: `gridfs:${created.gridFsId}` });
+      }
+    } catch {
+      // toast handled in store
+    } finally {
+      setUploadingWp(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwLoading(true);
+    try {
+      await changePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      addToast({
+        title: 'Password Updated',
+        message: 'Your account password has been changed.',
+        type: 'success',
+      });
+    } catch (err) {
+      addToast({
+        title: 'Password Update Failed',
+        message: err.message,
+        type: 'error',
+      });
+    } finally {
+      setPwLoading(false);
+    }
+  };
 
   const storageStats = useMemo(() => {
     let totalBytes = 0;
@@ -35,8 +98,12 @@ export function SettingsApp() {
         if (n.gridFsId) mediaFiles += 1;
       }
     }
-    return { totalBytes, folders, files, trashed, mediaFiles };
-  }, [nodes]);
+    const limitBytes =
+      user?.storageLimitBytes ||
+      (user?.role === 'guest' ? 25 * 1024 * 1024 : 100 * 1024 * 1024);
+    const pct = Math.min(100, Math.round((totalBytes / limitBytes) * 100));
+    return { totalBytes, folders, files, trashed, mediaFiles, limitBytes, pct };
+  }, [nodes, user]);
 
   const navItems = [
     { id: 'appearance', label: 'Appearance', icon: Palette },
@@ -132,38 +199,97 @@ export function SettingsApp() {
         )}
 
         {tab === 'wallpaper' && (
-          <div>
-            <h2 className="text-sm font-semibold">Desktop Wallpaper</h2>
-            <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-              Choose a spatial backdrop for your desktop and lock screen.
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
-              {WALLPAPERS.map((wp) => (
+          <div className="space-y-6">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Desktop Wallpaper</h2>
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    Choose a spatial backdrop or use an image from MongoDB GridFS.
+                  </p>
+                </div>
                 <button
-                  key={wp.id}
                   type="button"
-                  onClick={() => updateSettings({ wallpaper: wp.id })}
-                  className={`rounded-xl overflow-hidden border text-left transition ${
-                    wallpaper === wp.id
-                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/40'
-                      : 'border-[var(--border-subtle)] opacity-85 hover:opacity-100'
-                  }`}
+                  disabled={uploadingWp}
+                  onClick={() => wpInputRef.current?.click()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)] hover:text-slate-950 font-medium transition disabled:opacity-50"
                 >
-                  <div className="h-24 w-full" style={{ background: wp.style }} />
-                  <div className="px-3 py-2 bg-black/20 flex items-center justify-between">
-                    <span className="font-medium text-[11px]">{wp.name}</span>
-                    {wallpaper === wp.id && (
-                      <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
-                    )}
-                  </div>
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingWp ? 'Uploading...' : 'Upload Image'}</span>
                 </button>
-              ))}
+                <input
+                  ref={wpInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadWallpaper}
+                  className="hidden"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
+                {WALLPAPERS.map((wp) => (
+                  <button
+                    key={wp.id}
+                    type="button"
+                    onClick={() => updateSettings({ wallpaper: wp.id })}
+                    className={`rounded-xl overflow-hidden border text-left transition ${
+                      wallpaper === wp.id
+                        ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/40'
+                        : 'border-[var(--border-subtle)] opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="h-24 w-full" style={{ background: wp.style }} />
+                    <div className="px-3 py-2 bg-black/20 flex items-center justify-between">
+                      <span className="font-medium text-[11px]">{wp.name}</span>
+                      {wallpaper === wp.id && (
+                        <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {imageNodes.length > 0 && (
+              <div>
+                <h3 className="text-xs font-semibold text-[var(--text-primary)] mb-2.5">
+                  Your GridFS Media Images
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {imageNodes.map((img) => {
+                    const wpKey = `gridfs:${img.gridFsId}`;
+                    const active = wallpaper === wpKey;
+                    return (
+                      <button
+                        key={img._id}
+                        type="button"
+                        onClick={() => updateSettings({ wallpaper: wpKey })}
+                        className={`rounded-xl overflow-hidden border text-left transition ${
+                          active
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/40'
+                            : 'border-[var(--border-subtle)] opacity-85 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={mediaApi.getStreamUrl(img.gridFsId)}
+                          alt={img.name}
+                          className="h-24 w-full object-cover"
+                        />
+                        <div className="px-3 py-2 bg-black/20 flex items-center justify-between gap-2">
+                          <span className="font-medium text-[11px] truncate">{img.name}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
         {tab === 'account' && (
-          <div className="space-y-4 max-w-md">
+          <div className="space-y-5 max-w-md">
             <div className="rounded-2xl bg-black/20 border border-[var(--border-subtle)] p-4 flex items-center gap-3.5">
               <div
                 className="w-12 h-12 rounded-2xl flex items-center justify-center text-slate-950 font-bold text-lg"
@@ -178,7 +304,7 @@ export function SettingsApp() {
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-[var(--surface-hover)] border border-[var(--border-subtle)] text-[10px] font-mono uppercase">
-                {user?.role}
+                {user?.plan || user?.role}
               </span>
             </div>
 
@@ -198,6 +324,43 @@ export function SettingsApp() {
                 <LogOut className="w-3.5 h-3.5" /> Sign Out
               </button>
             </div>
+
+            {user?.role !== 'guest' && (
+              <form
+                onSubmit={handleChangePassword}
+                className="rounded-2xl bg-black/20 border border-[var(--border-subtle)] p-4 space-y-3"
+              >
+                <div className="flex items-center gap-2 font-semibold text-xs">
+                  <KeyRound className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Change Account Password</span>
+                </div>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Current password"
+                  className="w-full rounded-xl bg-black/25 border border-[var(--border-subtle)] px-3 py-2 text-xs focus:outline-none focus:border-[var(--accent)]"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New password (min 6 chars)"
+                  className="w-full rounded-xl bg-black/25 border border-[var(--border-subtle)] px-3 py-2 text-xs focus:outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="submit"
+                  disabled={pwLoading}
+                  className="px-4 py-2 rounded-xl font-semibold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {pwLoading ? 'Updating...' : 'Update Password'}
+                </button>
+              </form>
+            )}
           </div>
         )}
 
@@ -206,8 +369,27 @@ export function SettingsApp() {
             <div>
               <h2 className="text-sm font-semibold">MongoDB &amp; GridFS Footprint</h2>
               <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                Live Virtual File System metrics for your workspace.
+                Live Virtual File System quota for your{' '}
+                <span className="uppercase font-mono">{user?.plan || user?.role}</span> plan.
               </p>
+            </div>
+
+            <div className="rounded-2xl bg-black/20 border border-[var(--border-subtle)] p-4 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium">Storage Quota Used</span>
+                <span className="font-mono">
+                  {formatBytes(storageStats.totalBytes)} / {formatBytes(storageStats.limitBytes)} ({storageStats.pct}%)
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-black/35 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${storageStats.pct}%`,
+                    backgroundColor: storageStats.pct >= 85 ? '#F43F5E' : 'var(--accent)',
+                  }}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

@@ -15,6 +15,7 @@ export function LockScreen() {
     register,
     loginAsGuest,
     unlockScreen,
+    unlockWithPassword,
     logout,
     clearError,
   } = useAuthStore();
@@ -25,11 +26,17 @@ export function LockScreen() {
   const [email, setEmail] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [unlockPassword, setUnlockPassword] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isAuthenticated && isLocked) {
-      unlockScreen();
+      if (user?.role === 'guest') {
+        unlockScreen();
+        return;
+      }
+      const ok = await unlockWithPassword(unlockPassword);
+      if (ok) setUnlockPassword('');
       return;
     }
     if (mode === 'login') {
@@ -77,24 +84,43 @@ export function LockScreen() {
         )}
 
         {isAuthenticated && isLocked ? (
-          <div className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {user?.role !== 'guest' && (
+              <div>
+                <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                  Enter Password to Unlock
+                </label>
+                <input
+                  type="password"
+                  required
+                  autoFocus
+                  value={unlockPassword}
+                  onChange={(e) => setUnlockPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl bg-black/25 border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+            )}
             <button
-              type="button"
-              onClick={unlockScreen}
-              className="w-full py-2.5 px-4 rounded-xl font-medium text-sm text-slate-950 flex items-center justify-center gap-2 transition hover:brightness-110"
+              type="submit"
+              disabled={authLoading}
+              className="w-full py-2.5 px-4 rounded-xl font-medium text-sm text-slate-950 flex items-center justify-center gap-2 transition hover:brightness-110 disabled:opacity-50"
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <UserCheck className="w-4 h-4" />
-              Resume Workspace
+              {authLoading ? 'Verifying...' : 'Resume Workspace'}
             </button>
             <button
               type="button"
-              onClick={logout}
+              onClick={() => {
+                setUnlockPassword('');
+                logout();
+              }}
               className="w-full py-2.5 px-4 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)] transition"
             >
               Sign Out &amp; Switch User
             </button>
-          </div>
+          </form>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/25 border border-[var(--border-subtle)] mb-5">

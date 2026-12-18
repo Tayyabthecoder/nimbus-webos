@@ -45,6 +45,9 @@ function FileTypeIcon({ node, className = 'w-5 h-5' }) {
   if (['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.wav', '.mp4', '.webm'].includes(ext)) {
     return <Film className={`${className} text-rose-400`} />;
   }
+  if (ext === '.pdf') {
+    return <FileText className={`${className} text-rose-400`} />;
+  }
   if (['.txt', '.md', '.log', '.js', '.json'].includes(ext)) {
     return <FileText className={`${className} text-amber-400`} />;
   }

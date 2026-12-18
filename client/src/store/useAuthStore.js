@@ -110,8 +110,24 @@ export const useAuthStore = create((set) => ({
     }
   },
 
-  lockScreen: () => set({ isLocked: true }),
-  unlockScreen: () => set({ isLocked: false }),
+  lockScreen: () => set({ isLocked: true, authError: null }),
+  unlockScreen: () => set({ isLocked: false, authError: null }),
+
+  unlockWithPassword: async (password) => {
+    set({ authLoading: true, authError: null });
+    try {
+      await authApi.verifyPassword(password);
+      set({ isLocked: false, authLoading: false, authError: null });
+      return true;
+    } catch (err) {
+      set({ authLoading: false, authError: err.message });
+      return false;
+    }
+  },
+
+  changePassword: async ({ currentPassword, newPassword }) => {
+    return authApi.changePassword({ currentPassword, newPassword });
+  },
 
   logout: () => {
     setStoredToken(null);

@@ -33,6 +33,7 @@ export const useProcessStore = create((set, get) => ({
       status: 'running',
       startedAt: Date.now(),
       memoryMB,
+      dirty: false,
     };
 
     set((state) => ({
@@ -68,6 +69,14 @@ export const useProcessStore = create((set, get) => ({
       processes: state.processes.map((p) => (p.pid === pid ? { ...p, title } : p)),
     }));
     useWindowStore.getState().updateWindowTitle(pid, title);
+  },
+
+  setProcessDirty: (pid, dirty) => {
+    set((state) => ({
+      processes: state.processes.map((p) =>
+        p.pid === pid ? { ...p, dirty: Boolean(dirty) } : p
+      ),
+    }));
   },
 
   resetProcesses: () => {

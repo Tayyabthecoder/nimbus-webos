@@ -13,4 +13,16 @@ export const authApi = {
   me() {
     return apiRequest('/auth/me');
   },
+  verifyPassword(password) {
+    return apiRequest('/auth/verify-password', {
+      method: 'POST',
+      body: { password },
+    });
+  },
+  changePassword(payload) {
+    return apiRequest('/auth/change-password', {
+      method: 'POST',
+      body: payload,
+    });
+  },
 };

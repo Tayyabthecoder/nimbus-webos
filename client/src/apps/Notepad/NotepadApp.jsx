@@ -22,6 +22,7 @@ export function NotepadApp({ win }) {
   const updateNode = useVfsStore((s) => s.updateNode);
   const getRootFolderByName = useVfsStore((s) => s.getRootFolderByName);
   const updateProcessTitle = useProcessStore((s) => s.updateProcessTitle);
+  const setProcessDirty = useProcessStore((s) => s.setProcessDirty);
   const addToast = useSystemStore((s) => s.addToast);
 
   const [tabs, setTabs] = useState(() => {
@@ -54,15 +55,17 @@ export function NotepadApp({ win }) {
 
   const activeTab = tabs.find((t) => t.tabId === activeTabId) || tabs[0];
   const isDirty = activeTab ? activeTab.content !== activeTab.savedContent : false;
+  const anyDirty = tabs.some((t) => t.content !== t.savedContent);
 
   useEffect(() => {
+    setProcessDirty(win.pid, anyDirty);
     if (activeTab) {
       updateProcessTitle(
         win.pid,
         `${activeTab.name}${isDirty ? ' *' : ''} — Notepad`
       );
     }
-  }, [activeTab?.name, isDirty, win.pid, updateProcessTitle]);
+  }, [activeTab?.name, isDirty, anyDirty, win.pid, updateProcessTitle, setProcessDirty]);
 
   const folders = useMemo(
     () => nodes.filter((n) => n.type === 'folder' && !n.isTrashed),
