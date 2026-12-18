@@ -1,3 +1,5 @@
+import { mediaApi } from '../api/mediaApi.js';
+
 export const WALLPAPERS = [
   {
     id: 'midnight-aurora',
@@ -40,6 +42,13 @@ export const ACCENT_COLORS = [
 ];
 
 export function getWallpaperStyle(wallpaperId) {
+  if (typeof wallpaperId === 'string' && wallpaperId.startsWith('gridfs:')) {
+    const gridFsId = wallpaperId.slice('gridfs:'.length);
+    if (gridFsId) {
+      const url = mediaApi.getStreamUrl(gridFsId);
+      return `url("${url}") center / cover no-repeat, #070b14`;
+    }
+  }
   const match = WALLPAPERS.find((w) => w.id === wallpaperId);
   return match ? match.style : WALLPAPERS[0].style;
 }

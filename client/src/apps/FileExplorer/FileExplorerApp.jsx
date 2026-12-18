@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   ChevronRight,
+  ClipboardPaste,
   Copy,
   Edit3,
   File,
@@ -17,13 +18,17 @@ import {
   Home,
   Info,
   LayoutGrid,
+  Link2,
   List,
   Monitor,
   RotateCcw,
+  Scissors,
   Search,
+  Share2,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { shareApi } from '../../api/shareApi.js';
 import { useSystemStore } from '../../store/useSystemStore.js';
 import { useVfsStore } from '../../store/useVfsStore.js';
 
@@ -39,11 +44,14 @@ function FileTypeIcon({ node, className = 'w-5 h-5' }) {
     return <Folder className={`${className} text-sky-400 fill-sky-400/20`} />;
   }
   const ext = (node.extension || '').toLowerCase();
-  if (['.wdoc', '.wsheet', '.csv'].includes(ext)) {
+  if (['.wdoc', '.wsheet', '.wslide', '.csv'].includes(ext)) {
     return <FileSpreadsheet className={`${className} text-emerald-400`} />;
   }
   if (['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.wav', '.mp4', '.webm'].includes(ext)) {
     return <Film className={`${className} text-rose-400`} />;
+  }
+  if (ext === '.pdf') {
+    return <FileText className={`${className} text-rose-400`} />;
   }
   if (['.txt', '.md', '.log', '.js', '.json'].includes(ext)) {
     return <FileText className={`${className} text-amber-400`} />;
@@ -70,6 +78,9 @@ export function FileExplorerApp({ win }) {
   const uploadFile = useVfsStore((s) => s.uploadFile);
   const openFileNode = useVfsStore((s) => s.openFileNode);
   const addToast = useSystemStore((s) => s.addToast);
+  const vfsClipboard = useSystemStore((s) => s.vfsClipboard);
+  const setVfsClipboard = useSystemStore((s) => s.setVfsClipboard);
+  const clearVfsClipboard = useSystemStore((s) => s.clearVfsClipboard);
 
   const initialFolderId = win.launchProps?.initialFolderId || null;
 
@@ -83,9 +94,13 @@ export function FileExplorerApp({ win }) {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const uploadInputRef = useRef(null);
 
-  // Modal state for Create / Rename / Properties
+  // Modal state for Create / Rename / Properties / Share
   const [modal, setModal] = useState(null);
   const [inputVal, setInputVal] = useState('');
+  const [sharePermission, setSharePermission] = useState('download');
+  const [shareExpiryHours, setShareExpiryHours] = useState('24');
+  const [shareLinks, setShareLinks] = useState([]);
+  const [shareBusy, setShareBusy] = useState(false);
 
   const currentFolderId = history[historyIdx] ?? null;
 
@@ -163,12 +178,70 @@ export function FileExplorerApp({ win }) {
     openFileNode(node);
   };
 
-  const openModal = (type, node = null) => {
+  const openModal = async (type, node = null) => {
     setContextMenu(null);
     setModal({ type, node });
     if (type === 'new-folder') setInputVal('New Folder');
     else if (type === 'new-file') setInputVal('untitled.txt');
     else if (type === 'rename' && node) setInputVal(node.name);
+    else if (type === 'share' && node) {
+      setShareBusy(true);
+      try {
+        const { links } = await shareApi.list();
+        setShareLinks(
+          (links || []).filter(
+            (l) => l.nodeId?._id === node._id || l.nodeId === node._id
+          )
+        );
+      } catch {
+        setShareLinks([]);
+      } finally {
+        setShareBusy(false);
+      }
+    }
+  };
+
+  const handleCreateShareLink = async (e) => {
+    e.preventDefault();
+    if (!modal?.node) return;
+    setShareBusy(true);
+    try {
+      const { link } = await shareApi.create({
+        nodeId: modal.node._id,
+        permission: sharePermission,
+        expiresInHours: Number(shareExpiryHours),
+      });
+      setShareLinks((prev) => [link, ...prev]);
+      const shareUrl = `${window.location.origin}/share/${link.token}`;
+      await navigator.clipboard?.writeText(shareUrl).catch(() => {});
+      addToast({
+        title: 'Share Link Created',
+        message: 'Public link copied to clipboard.',
+        type: 'success',
+      });
+    } catch (err) {
+      addToast({
+        title: 'Share Failed',
+        message: err.message,
+        type: 'error',
+      });
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleRevokeShare = async (linkId) => {
+    try {
+      await shareApi.revoke(linkId);
+      setShareLinks((prev) => prev.filter((l) => l._id !== linkId));
+      addToast({
+        title: 'Link Revoked',
+        message: 'Public link is no longer active.',
+        type: 'info',
+      });
+    } catch (err) {
+      addToast({ title: 'Revoke Failed', message: err.message, type: 'error' });
+    }
   };
 
   const submitModal = async (e) => {
@@ -201,6 +274,47 @@ export function FileExplorerApp({ win }) {
       }
     }
   };
+
+  const handlePasteClipboard = async () => {
+    if (!vfsClipboard || trashView) return;
+    try {
+      for (const id of vfsClipboard.nodeIds) {
+        if (vfsClipboard.mode === 'copy') {
+          await copyNode(id, currentFolderId);
+        } else if (vfsClipboard.mode === 'cut') {
+          await updateNode(id, { parentId: currentFolderId });
+        }
+      }
+      addToast({
+        title: vfsClipboard.mode === 'copy' ? 'Pasted Copy' : 'Moved Item',
+        message: `${vfsClipboard.nodeIds.length} item(s) pasted here.`,
+        type: 'success',
+      });
+      if (vfsClipboard.mode === 'cut') {
+        clearVfsClipboard();
+      }
+    } catch {
+      // toast handled in store
+    }
+  };
+
+  const handleExplorerKeyDown = (e) => {
+    if (trashView || modal) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedId) {
+      e.preventDefault();
+      setVfsClipboard('copy', [selectedId]);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x' && selectedId) {
+      e.preventDefault();
+      setVfsClipboard('cut', [selectedId]);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && vfsClipboard) {
+      e.preventDefault();
+      handlePasteClipboard();
+    }
+  };
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [currentFolderId, trashView]);
 
   const sidebarLinks = [
     { label: 'Home (/)', icon: Home, folderId: null, isTrash: false, active: !trashView && currentFolderId === null },
@@ -236,7 +350,11 @@ export function FileExplorerApp({ win }) {
   ].filter(Boolean);
 
   return (
-    <div className="h-full flex text-xs text-[var(--text-primary)] relative">
+    <div
+      tabIndex={0}
+      onKeyDown={handleExplorerKeyDown}
+      className="h-full flex text-xs text-[var(--text-primary)] relative focus:outline-none"
+    >
       {/* Sidebar */}
       <aside className="w-44 shrink-0 border-r border-[var(--border-subtle)] bg-black/15 p-2.5 flex flex-col justify-between">
         <div className="space-y-0.5">
@@ -395,6 +513,17 @@ export function FileExplorerApp({ win }) {
                   <Upload className="w-3.5 h-3.5 text-rose-400" />
                   <span className="hidden sm:inline">Upload</span>
                 </button>
+                {vfsClipboard && (
+                  <button
+                    type="button"
+                    onClick={handlePasteClipboard}
+                    className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)] hover:text-slate-950 border border-[var(--accent)]/30 font-medium transition"
+                    title={`Paste (${vfsClipboard.mode})`}
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Paste</span>
+                  </button>
+                )}
                 <input
                   ref={uploadInputRef}
                   type="file"
@@ -580,6 +709,38 @@ export function FileExplorerApp({ win }) {
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    const targetNode = contextMenu.node;
+                    setContextMenu(null);
+                    setVfsClipboard('copy', [targetNode._id]);
+                    addToast({
+                      title: 'Copied to Clipboard',
+                      message: `${targetNode.name} ready to paste (Ctrl+V).`,
+                      type: 'info',
+                    });
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Copy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetNode = contextMenu.node;
+                    setContextMenu(null);
+                    setVfsClipboard('cut', [targetNode._id]);
+                    addToast({
+                      title: 'Cut to Clipboard',
+                      message: `${targetNode.name} marked for move (Ctrl+V).`,
+                      type: 'info',
+                    });
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left"
+                >
+                  <Scissors className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Cut
+                </button>
+                <button
+                  type="button"
                   onClick={async () => {
                     const targetNode = contextMenu.node;
                     setContextMenu(null);
@@ -594,6 +755,15 @@ export function FileExplorerApp({ win }) {
                 >
                   <Copy className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Duplicate
                 </button>
+                {contextMenu.node.type === 'file' && (
+                  <button
+                    type="button"
+                    onClick={() => openModal('share', contextMenu.node)}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] text-left text-sky-400"
+                  >
+                    <Share2 className="w-3.5 h-3.5" /> Share Link
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={async () => {
@@ -653,7 +823,102 @@ export function FileExplorerApp({ win }) {
             className="w-full max-w-sm os-glass rounded-2xl p-4 shadow-2xl animate-os-in"
             onClick={(e) => e.stopPropagation()}
           >
-            {modal.type === 'properties' ? (
+            {modal.type === 'share' ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 pb-2 border-b border-[var(--border-subtle)]">
+                  <Share2 className="w-4 h-4 text-[var(--accent)]" />
+                  <h3 className="font-semibold text-sm truncate">Share "{modal.node.name}"</h3>
+                </div>
+
+                <form onSubmit={handleCreateShareLink} className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-[var(--text-secondary)] mb-1">
+                        Permission
+                      </label>
+                      <select
+                        value={sharePermission}
+                        onChange={(e) => setSharePermission(e.target.value)}
+                        className="w-full rounded-lg bg-black/25 border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs focus:outline-none"
+                      >
+                        <option value="download">View &amp; Download</option>
+                        <option value="view">View Only</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-[var(--text-secondary)] mb-1">
+                        Expires In
+                      </label>
+                      <select
+                        value={shareExpiryHours}
+                        onChange={(e) => setShareExpiryHours(e.target.value)}
+                        className="w-full rounded-lg bg-black/25 border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs focus:outline-none"
+                      >
+                        <option value="1">1 Hour</option>
+                        <option value="24">24 Hours</option>
+                        <option value="168">7 Days</option>
+                        <option value="0">Never</option>
+                      </select>
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={shareBusy}
+                    className="w-full py-2 rounded-xl font-semibold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    {shareBusy ? 'Creating...' : 'Create & Copy Share Link'}
+                  </button>
+                </form>
+
+                <div className="space-y-1.5 max-h-36 overflow-y-auto pt-1">
+                  {shareLinks.map((link) => {
+                    const url = `${window.location.origin}/share/${link.token}`;
+                    return (
+                      <div
+                        key={link._id}
+                        className="rounded-xl bg-black/20 border border-[var(--border-subtle)] px-2.5 py-2 flex items-center justify-between gap-2 text-[11px]"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono truncate text-[10px]">{url}</p>
+                          <p className="text-[10px] text-[var(--text-secondary)]">
+                            {link.permission} &bull; {link.accessCount} views
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(url);
+                              addToast({ title: 'Copied', message: 'Link copied.', type: 'info' });
+                            }}
+                            className="p-1 rounded hover:bg-[var(--surface-hover)]"
+                            title="Copy URL"
+                          >
+                            <Link2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeShare(link._id)}
+                            className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400 hover:bg-rose-500 hover:text-white text-[10px]"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setModal(null)}
+                  className="w-full py-1.5 rounded-lg bg-[var(--surface-hover)] font-medium"
+                >
+                  Close
+                </button>
+              </div>
+            ) : modal.type === 'properties' ? (
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2.5 pb-2 border-b border-[var(--border-subtle)]">
                   <FileTypeIcon node={modal.node} className="w-6 h-6" />

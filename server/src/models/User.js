@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
 
+export const PLAN_QUOTA_BYTES = {
+  guest: 25 * 1024 * 1024, // 25 MB
+  free: 100 * 1024 * 1024, // 100 MB
+  pro: 2 * 1024 * 1024 * 1024, // 2 GB
+};
+
 const userSchema = new mongoose.Schema(
   {
     username: {
@@ -25,6 +31,15 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ['user', 'guest'],
       default: 'user',
+    },
+    plan: {
+      type: String,
+      enum: ['guest', 'free', 'pro'],
+      default: 'free',
+    },
+    storageLimitBytes: {
+      type: Number,
+      default: PLAN_QUOTA_BYTES.free,
     },
     avatar: {
       type: String,

@@ -18,6 +18,9 @@ const COMMAND_LIST = [
   'rm',
   'mv',
   'cp',
+  'df',
+  'history',
+  'node',
   'whoami',
   'date',
   'ps',
@@ -25,6 +28,80 @@ const COMMAND_LIST = [
   'open',
   'neofetch',
 ];
+
+function applyPipeStage(text, stageCmd) {
+  const args = tokenizeCommand(stageCmd);
+  const cmd = (args[0] || '').toLowerCase();
+  const lines = String(text || '').split('\n');
+
+  if (cmd === 'grep') {
+    const pattern = (args[1] || '').toLowerCase();
+    if (!pattern) return text;
+    return lines.filter((l) => l.toLowerCase().includes(pattern)).join('\n');
+  }
+  if (cmd === 'wc') {
+    if (args[1] === '-l') return String(lines.length);
+    const words = String(text || '').trim() ? String(text).trim().split(/\s+/).length : 0;
+    return `${lines.length} lines, ${words} words, ${String(text || '').length} chars`;
+  }
+  if (cmd === 'head') {
+    const n = Math.max(1, Number(args[1] || 10));
+    return lines.slice(0, n).join('\n');
+  }
+  return text;
+}
+
+function runInSandboxedWorker(code, timeoutMs = 3000) {
+  return new Promise((resolve) => {
+    const workerSource = `
+      const logs = [];
+      const fmt = (a) => {
+        if (typeof a === 'object' && a !== null) {
+          try { return JSON.stringify(a); } catch { return String(a); }
+        }
+        return String(a);
+      };
+      console.log = (...args) => logs.push(args.map(fmt).join(' '));
+      console.warn = (...args) => logs.push('[warn] ' + args.map(fmt).join(' '));
+      console.error = (...args) => logs.push('[error] ' + args.map(fmt).join(' '));
+      self.onmessage = (ev) => {
+        try {
+          const fn = new Function(ev.data);
+          const result = fn();
+          if (result !== undefined) logs.push('=> ' + fmt(result));
+          self.postMessage({ ok: true, output: logs.join('\\n') });
+        } catch (err) {
+          self.postMessage({ ok: false, error: err && err.message ? err.message : String(err), output: logs.join('\\n') });
+        }
+      };
+    `;
+    const blob = new Blob([workerSource], { type: 'application/javascript' });
+    const url = URL.createObjectURL(blob);
+    const worker = new Worker(url);
+
+    const timer = setTimeout(() => {
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      resolve({ ok: false, error: `Execution timed out after ${timeoutMs}ms` });
+    }, timeoutMs);
+
+    worker.onmessage = (ev) => {
+      clearTimeout(timer);
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      resolve(ev.data);
+    };
+
+    worker.onerror = (err) => {
+      clearTimeout(timer);
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      resolve({ ok: false, error: err.message || 'Worker execution failed' });
+    };
+
+    worker.postMessage(code);
+  });
+}
 
 function tokenizeCommand(input) {
   const args = [];
@@ -108,9 +185,23 @@ export function TerminalApp() {
     setHistory((prev) => [trimmed, ...prev.slice(0, 49)]);
     setHistoryIdx(-1);
 
-    const args = tokenizeCommand(trimmed);
+    const stages = trimmed.split('|').map((s) => s.trim()).filter(Boolean);
+    const primaryRaw = stages[0] || trimmed;
+    const pipeStages = stages.slice(1);
+
+    const args = tokenizeCommand(primaryRaw);
     const cmd = args[0].toLowerCase();
     const rest = args.slice(1);
+
+    const emitOutput = (text, type = 'output') => {
+      let resultText = text;
+      if (pipeStages.length > 0 && type === 'output') {
+        for (const stage of pipeStages) {
+          resultText = applyPipeStage(resultText, stage);
+        }
+      }
+      appendLines([{ type, text: resultText || '(no matches)' }]);
+    };
 
     try {
       switch (cmd) {
@@ -119,30 +210,32 @@ export function TerminalApp() {
           return;
 
         case 'help':
-          appendLines([
-            {
-              type: 'output',
-              text: [
-                'Available Commands:',
-                '  ls [path]             List folder contents',
-                '  cd <path>             Change directory (/, ~, .., relative)',
-                '  pwd                   Print current directory path',
-                '  mkdir <name>          Create a folder in MongoDB VFS',
-                '  touch <name>          Create an empty file',
-                '  cat <file>            Print text file contents',
-                '  echo <txt> [> file]   Print text or write to file',
-                '  rm <target>           Move file or folder to Trash',
-                '  mv <src> <destDir>    Move item to another folder',
-                '  cp <src> <destDir>    Copy item to another folder',
-                '  ps                    List active GUI processes & PIDs',
-                '  kill <pid>            Terminate running window/process',
-                '  open <file|appId>     Open VFS file or launch app',
-                '  whoami | date         User & system time',
-                '  neofetch              Show WebOS system summary',
-                '  clear                 Clear terminal output',
-              ].join('\n'),
-            },
-          ]);
+          emitOutput(
+            [
+              'Available Commands:',
+              '  ls [path]             List folder contents',
+              '  cd <path>             Change directory (/, ~, .., relative)',
+              '  pwd                   Print current directory path',
+              '  mkdir <name>          Create a folder in MongoDB VFS',
+              '  touch <name>          Create an empty file',
+              '  cat <file>            Print text file contents',
+              '  echo <txt> [> file]   Print text or write to file',
+              '  rm <target>           Move file or folder to Trash',
+              '  mv <src> <destDir>    Move item to another folder',
+              '  cp <src> <destDir>    Copy item to another folder',
+              '  df                    Show VFS & GridFS storage quota usage',
+              '  history               Show recent shell command history',
+              '  node <file.js>        Run a VFS JavaScript file in sandboxed Worker',
+              '  ps                    List active GUI processes & PIDs',
+              '  kill <pid>            Terminate running window/process',
+              '  open <file|appId>     Open VFS file or launch app',
+              '  whoami | date         User & system time',
+              '  neofetch              Show WebOS system summary',
+              '  clear                 Clear terminal output',
+              '',
+              'Tip: Supports Tab autocomplete & pipes (| grep, | wc, | head).',
+            ].join('\n')
+          );
           return;
 
         case 'pwd':
@@ -181,8 +274,8 @@ export function TerminalApp() {
           } else {
             const formatted = items
               .map((n) => (n.type === 'folder' ? `${n.name}/` : `${n.name}`))
-              .join('   ');
-            appendLines([{ type: 'output', text: formatted }]);
+              .join(pipeStages.length > 0 ? '\n' : '   ');
+            emitOutput(formatted);
           }
           return;
         }
@@ -248,7 +341,7 @@ export function TerminalApp() {
             appendLines([{ type: 'info', text: `[Binary GridFS file: ${target.mimeType}, ${target.size} bytes]` }]);
             return;
           }
-          appendLines([{ type: 'output', text: target.content || '(empty file)' }]);
+          emitOutput(target.content || '(empty file)');
           return;
         }
 
@@ -337,6 +430,55 @@ export function TerminalApp() {
           return;
         }
 
+        case 'df': {
+          const used = nodes.reduce((acc, n) => acc + (n.type === 'file' ? n.size || 0 : 0), 0);
+          const limit =
+            user?.storageLimitBytes ||
+            (user?.role === 'guest' ? 25 * 1024 * 1024 : 100 * 1024 * 1024);
+          const pct = Math.min(100, ((used / limit) * 100)).toFixed(1);
+          emitOutput(
+            [
+              'Filesystem      Plan     Used         Limit        Use%  Mounted on',
+              `MongoDB-GridFS  ${String(user?.plan || user?.role || 'free').padEnd(8)} ${`${(used / 1024).toFixed(1)} KB`.padEnd(12)} ${`${(limit / (1024 * 1024)).toFixed(0)} MB`.padEnd(12)} ${pct}%  /`,
+            ].join('\n')
+          );
+          return;
+        }
+
+        case 'history': {
+          if (history.length === 0) {
+            appendLines([{ type: 'info', text: '(no commands in history yet)' }]);
+            return;
+          }
+          const ordered = [...history].reverse().map((cmdItem, i) => `${String(i + 1).padStart(3)}  ${cmdItem}`);
+          emitOutput(ordered.join('\n'));
+          return;
+        }
+
+        case 'node': {
+          if (!rest[0]) {
+            appendLines([{ type: 'error', text: 'usage: node <file.js>' }]);
+            return;
+          }
+          const target = resolvePath(rest[0], cwdId);
+          if (!target) {
+            appendLines([{ type: 'error', text: `node: cannot find module '${rest[0]}'` }]);
+            return;
+          }
+          if (target.type === 'folder' || target.gridFsId) {
+            appendLines([{ type: 'error', text: `node: '${rest[0]}' is not a text JavaScript file` }]);
+            return;
+          }
+          const res = await runInSandboxedWorker(target.content || '');
+          if (res.output) emitOutput(res.output);
+          if (!res.ok) {
+            appendLines([{ type: 'error', text: `RuntimeError: ${res.error}` }]);
+          } else if (!res.output) {
+            appendLines([{ type: 'info', text: '(script finished with no output)' }]);
+          }
+          return;
+        }
+
         case 'ps': {
           const procs = useProcessStore.getState().processes;
           const header = 'PID   APP             MEM     TITLE';
@@ -344,7 +486,7 @@ export function TerminalApp() {
             (p) =>
               `${String(p.pid).padEnd(5)} ${p.appId.padEnd(15)} ${`${p.memoryMB}MB`.padEnd(7)} ${p.title}`
           );
-          appendLines([{ type: 'output', text: [header, ...rows].join('\n') }]);
+          emitOutput([header, ...rows].join('\n'));
           return;
         }
 

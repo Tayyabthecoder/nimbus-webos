@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
     { id: 'icon-notepad', label: 'Notepad', type: 'app', target: 'notepad', x: 24, y: 224 },
     { id: 'icon-office', label: 'Office Suite', type: 'app', target: 'office-suite', x: 24, y: 324 },
   ],
+  windowSession: [],
 };
 
 function applyThemeToDOM(theme, accentColor) {
@@ -42,6 +43,7 @@ export const useSystemStore = create((set, get) => ({
     },
   ],
   launcherOpen: false,
+  vfsClipboard: null, // { mode: 'copy' | 'cut', nodeIds: string[] }
 
   hydrateSettings: (settings) => {
     const merged = { ...DEFAULT_SETTINGS, ...(settings || {}) };
@@ -52,6 +54,7 @@ export const useSystemStore = create((set, get) => ({
       wallpaper: merged.wallpaper,
       pinnedApps: merged.pinnedApps,
       desktopIcons: merged.desktopIcons,
+      windowSession: merged.windowSession || [],
       syncStatus: 'synced',
     });
   },
@@ -61,6 +64,7 @@ export const useSystemStore = create((set, get) => ({
     set({
       ...DEFAULT_SETTINGS,
       launcherOpen: false,
+      vfsClipboard: null,
       syncStatus: 'synced',
     });
   },
@@ -72,6 +76,7 @@ export const useSystemStore = create((set, get) => ({
       wallpaper: get().wallpaper,
       pinnedApps: get().pinnedApps,
       desktopIcons: get().desktopIcons,
+      windowSession: get().windowSession,
     };
 
     const next = { ...prev, ...partial };
@@ -86,6 +91,7 @@ export const useSystemStore = create((set, get) => ({
         wallpaper: settings.wallpaper,
         pinnedApps: settings.pinnedApps,
         desktopIcons: settings.desktopIcons,
+        windowSession: settings.windowSession || [],
         syncStatus: 'synced',
       });
     } catch (err) {
@@ -131,4 +137,23 @@ export const useSystemStore = create((set, get) => ({
 
   setLauncherOpen: (open) => set({ launcherOpen: open }),
   toggleLauncher: () => set((state) => ({ launcherOpen: !state.launcherOpen })),
+
+  setVfsClipboard: (mode, nodeIds) =>
+    set({ vfsClipboard: nodeIds?.length ? { mode, nodeIds } : null }),
+  clearVfsClipboard: () => set({ vfsClipboard: null }),
+
+  togglePinApp: (appId) => {
+    const current = get().pinnedApps || [];
+    const next = current.includes(appId)
+      ? current.filter((id) => id !== appId)
+      : [...current, appId];
+    return get().updateSettings({ pinnedApps: next });
+  },
+
+  updateDesktopIconPosition: (iconId, x, y) => {
+    const nextIcons = (get().desktopIcons || []).map((icon) =>
+      icon.id === iconId ? { ...icon, x, y } : icon
+    );
+    return get().updateSettings({ desktopIcons: nextIcons });
+  },
 }));

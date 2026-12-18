@@ -6,10 +6,14 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { connectDB, getDBStatus } from './config/db.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { startCleanupScheduler } from './services/cleanupService.js';
 import authRoutes from './routes/authRoutes.js';
+import auditRoutes from './routes/auditRoutes.js';
+import eventRoutes from './routes/eventRoutes.js';
 import fsRoutes from './routes/fsRoutes.js';
 import mediaRoutes from './routes/mediaRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
+import shareRoutes from './routes/shareRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,6 +45,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/fs', fsRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/share', shareRoutes);
+app.use('/api/audit', auditRoutes);
+app.use('/api/events', eventRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
@@ -48,6 +55,7 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await connectDB();
+    startCleanupScheduler();
   } catch (err) {
     console.warn(
       '[Server] Starting without active MongoDB connection:',

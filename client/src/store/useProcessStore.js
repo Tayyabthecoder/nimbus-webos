@@ -6,7 +6,7 @@ export const useProcessStore = create((set, get) => ({
   processes: [],
   nextPid: 101,
 
-  launchApp: (appId, launchProps = {}) => {
+  launchApp: (appId, launchProps = {}, options = {}) => {
     const app = getAppById(appId);
     if (!app) return null;
 
@@ -22,7 +22,7 @@ export const useProcessStore = create((set, get) => ({
     }
 
     const pid = get().nextPid;
-    const title = launchProps.windowTitle || app.name;
+    const title = options.title || launchProps.windowTitle || app.name;
     const memoryMB = app.baseMemoryMB + (pid % 11);
 
     const newProcess = {
@@ -33,6 +33,7 @@ export const useProcessStore = create((set, get) => ({
       status: 'running',
       startedAt: Date.now(),
       memoryMB,
+      dirty: false,
     };
 
     set((state) => ({
@@ -47,9 +48,24 @@ export const useProcessStore = create((set, get) => ({
       defaultSize: app.defaultSize,
       minSize: app.minSize,
       launchProps,
+      geometry: options.geometry || null,
+      skipSync: Boolean(options.skipSync),
     });
 
     return pid;
+  },
+
+  restoreWindowSession: (sessionItems = []) => {
+    if (!Array.isArray(sessionItems) || sessionItems.length === 0) return;
+    if (get().processes.length > 0) return;
+
+    for (const item of sessionItems) {
+      get().launchApp(item.appId, item.launchProps || {}, {
+        title: item.title,
+        geometry: item,
+        skipSync: true,
+      });
+    }
   },
 
   terminateProcess: (pid) => {
@@ -68,6 +84,14 @@ export const useProcessStore = create((set, get) => ({
       processes: state.processes.map((p) => (p.pid === pid ? { ...p, title } : p)),
     }));
     useWindowStore.getState().updateWindowTitle(pid, title);
+  },
+
+  setProcessDirty: (pid, dirty) => {
+    set((state) => ({
+      processes: state.processes.map((p) =>
+        p.pid === pid ? { ...p, dirty: Boolean(dirty) } : p
+      ),
+    }));
   },
 
   resetProcesses: () => {

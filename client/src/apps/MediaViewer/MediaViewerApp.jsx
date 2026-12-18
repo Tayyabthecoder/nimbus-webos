@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FileText,
   Film,
   Image as ImageIcon,
   Music,
@@ -16,6 +17,7 @@ import { useVfsStore } from '../../store/useVfsStore.js';
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg']);
 const AUDIO_EXTS = new Set(['.mp3', '.wav', '.ogg']);
 const VIDEO_EXTS = new Set(['.mp4', '.webm']);
+const PDF_EXTS = new Set(['.pdf']);
 
 function getMediaKind(node) {
   if (!node) return null;
@@ -23,6 +25,7 @@ function getMediaKind(node) {
   if (IMAGE_EXTS.has(ext) || node.mimeType?.startsWith('image/')) return 'image';
   if (AUDIO_EXTS.has(ext) || node.mimeType?.startsWith('audio/')) return 'audio';
   if (VIDEO_EXTS.has(ext) || node.mimeType?.startsWith('video/')) return 'video';
+  if (PDF_EXTS.has(ext) || node.mimeType === 'application/pdf') return 'pdf';
   return 'unknown';
 }
 
@@ -110,7 +113,7 @@ export function MediaViewerApp({ win }) {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,audio/*,video/*"
+            accept="image/*,audio/*,video/*,.pdf"
             onChange={handleUploadChange}
             className="hidden"
           />
@@ -129,7 +132,9 @@ export function MediaViewerApp({ win }) {
                   ? ImageIcon
                   : itemKind === 'audio'
                     ? Music
-                    : Film;
+                    : itemKind === 'pdf'
+                      ? FileText
+                      : Film;
               const isSelected = activeNode?._id === item._id;
               return (
                 <button
@@ -232,6 +237,13 @@ export function MediaViewerApp({ win }) {
               src={streamUrl}
               controls
               className="max-w-full max-h-full rounded-xl shadow-2xl bg-black"
+            />
+          ) : kind === 'pdf' ? (
+            <iframe
+              key={activeNode._id}
+              title={activeNode.name}
+              src={streamUrl}
+              className="w-full h-full rounded-xl border border-white/10 bg-white"
             />
           ) : (
             <div className="w-full max-w-md rounded-2xl bg-white/5 border border-white/10 p-6 text-center space-y-4">

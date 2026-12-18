@@ -15,10 +15,18 @@ export function Launcher() {
   const getFullPath = useVfsStore((s) => s.getFullPath);
 
   const [query, setQuery] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
-    if (!launcherOpen) setQuery('');
+    if (!launcherOpen) {
+      setQuery('');
+      setSelectedIndex(0);
+    }
   }, [launcherOpen]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query]);
 
   if (!launcherOpen) return null;
 
@@ -52,8 +60,14 @@ export function Launcher() {
   const handleKeyDown = (e) => {
     if (e.key === 'Escape') {
       setLauncherOpen(false);
+    } else if (e.key === 'ArrowDown' && results.length > 0) {
+      e.preventDefault();
+      setSelectedIndex((prev) => (prev + 1) % results.length);
+    } else if (e.key === 'ArrowUp' && results.length > 0) {
+      e.preventDefault();
+      setSelectedIndex((prev) => (prev - 1 + results.length) % results.length);
     } else if (e.key === 'Enter' && results.length > 0) {
-      activateResult(results[0]);
+      activateResult(results[selectedIndex] || results[0]);
     }
   };
 
@@ -93,8 +107,11 @@ export function Launcher() {
                 key={`${item.kind}_${item.id}`}
                 type="button"
                 onClick={() => activateResult(item)}
+                onMouseEnter={() => setSelectedIndex(index)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition ${
-                  index === 0 ? 'bg-[var(--surface-hover)]' : 'hover:bg-[var(--surface-hover)]'
+                  index === selectedIndex
+                    ? 'bg-[var(--surface-hover)] ring-1 ring-[var(--accent)]/40'
+                    : 'hover:bg-[var(--surface-hover)]'
                 }`}
               >
                 {item.kind === 'app' ? (
@@ -131,7 +148,7 @@ export function Launcher() {
                   </>
                 )}
 
-                {index === 0 && (
+                {index === selectedIndex && (
                   <CornerDownLeft className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
                 )}
               </button>

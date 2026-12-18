@@ -1,7 +1,10 @@
 import path from 'path';
 import mongoose from 'mongoose';
 import FsNode from '../models/FsNode.js';
-import { deleteGridFsFile } from '../services/gridfsService.js';
+import { logAudit } from '../services/auditService.js';
+import { cloneGridFsFile, deleteGridFsFile } from '../services/gridfsService.js';
+import { assertWithinQuota, getUserQuotaLimit } from '../services/quotaService.js';
+import { emitUserEvent } from '../services/realtimeService.js';
 
 const PROTECTED_ROOT_NAMES = new Set(['Desktop', 'Documents', 'Media', 'Trash']);
 
@@ -21,6 +24,7 @@ function inferMimeType(ext, type) {
     '.csv': 'text/csv',
     '.wdoc': 'application/vnd.webos.doc+json',
     '.wsheet': 'application/vnd.webos.sheet+json',
+    '.wslide': 'application/vnd.webos.slide+json',
   };
   return map[ext] || 'text/plain';
 }
@@ -116,6 +120,8 @@ export async function getFsStats(req, res) {
       folderCount,
       trashCount,
       mediaCount,
+      storageLimitBytes: getUserQuotaLimit(req.user),
+      plan: req.user.plan || (req.user.role === 'guest' ? 'guest' : 'free'),
     },
   });
 }
@@ -158,6 +164,10 @@ export async function createNode(req, res) {
   const safeContent = type === 'folder' ? '' : String(content || '');
   const size = type === 'folder' ? 0 : Buffer.byteLength(safeContent, 'utf8');
 
+  if (size > 0) {
+    await assertWithinQuota(req.user, size);
+  }
+
   const node = await FsNode.create({
     userId: req.user._id,
     name: trimmedName,
@@ -169,6 +179,7 @@ export async function createNode(req, res) {
     content: safeContent,
   });
 
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'create', nodeId: node._id });
   res.status(201).json({ node });
 }
 
@@ -242,8 +253,14 @@ export async function updateNode(req, res) {
   }
 
   if (content !== undefined && node.type === 'file') {
-    node.content = String(content);
-    node.size = Buffer.byteLength(node.content, 'utf8');
+    const nextContent = String(content);
+    const nextSize = Buffer.byteLength(nextContent, 'utf8');
+    const delta = nextSize - (node.size || 0);
+    if (delta > 0) {
+      await assertWithinQuota(req.user, delta);
+    }
+    node.content = nextContent;
+    node.size = nextSize;
   }
 
   if (isTrashed !== undefined) {
@@ -266,6 +283,7 @@ export async function updateNode(req, res) {
 
   await node.save();
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'update', nodeId: node._id });
   res.json({ node, nodes });
 }
 
@@ -316,8 +334,36 @@ export async function copyNode(req, res) {
     return candidate;
   }
 
+  async function computeSubtreeSize(rootItem) {
+    let total = rootItem.type === 'file' ? rootItem.size || 0 : 0;
+    if (rootItem.type === 'folder') {
+      const children = await FsNode.find({
+        userId: req.user._id,
+        parentId: rootItem._id,
+        isTrashed: false,
+      });
+      for (const child of children) {
+        total += await computeSubtreeSize(child);
+      }
+    }
+    return total;
+  }
+
+  const copySize = await computeSubtreeSize(source);
+  if (copySize > 0) {
+    await assertWithinQuota(req.user, copySize);
+  }
+
   async function cloneRecursive(item, newParentId, overrideName = null) {
     const finalName = overrideName || item.name;
+    let clonedGridFsId = null;
+    if (item.type === 'file' && item.gridFsId) {
+      clonedGridFsId = await cloneGridFsFile(item.gridFsId, finalName, {
+        userId: String(req.user._id),
+        copiedFrom: String(item._id),
+      });
+    }
+
     const cloned = await FsNode.create({
       userId: req.user._id,
       name: finalName,
@@ -327,7 +373,7 @@ export async function copyNode(req, res) {
       extension: item.extension,
       size: item.size,
       content: item.content,
-      gridFsId: null, // Binary GridFS cloning handled on upload/Phase 3 if needed
+      gridFsId: clonedGridFsId,
       isTrashed: false,
     });
 
@@ -347,6 +393,7 @@ export async function copyNode(req, res) {
   const uniqueTopName = await buildUniqueName(destParentId, source.name);
   const created = await cloneRecursive(source, destParentId, uniqueTopName);
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'copy', nodeId: created._id });
   res.status(201).json({ node: created, nodes });
 }
 
@@ -380,6 +427,16 @@ export async function deleteNodePermanent(req, res) {
   const idsToDelete = subtree.map((item) => item._id);
   await FsNode.deleteMany({ _id: { $in: idsToDelete }, userId: req.user._id });
 
+  await logAudit({
+    userId: req.user._id,
+    action: 'fs.delete_permanent',
+    targetType: node.type,
+    targetId: node._id,
+    summary: `Permanently deleted "${node.name}" (${idsToDelete.length} node(s))`,
+    req,
+  });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'delete', nodeId: node._id });
+
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
   res.json({ deletedCount: idsToDelete.length, nodes });
 }
@@ -395,6 +452,14 @@ export async function emptyTrash(req, res) {
     }
   }
   const result = await FsNode.deleteMany({ userId: req.user._id, isTrashed: true });
+  await logAudit({
+    userId: req.user._id,
+    action: 'fs.empty_trash',
+    targetType: 'folder',
+    summary: `Emptied Trash (${result.deletedCount} node(s) removed)`,
+    req,
+  });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'empty_trash' });
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
   res.json({ deletedCount: result.deletedCount, nodes });
 }

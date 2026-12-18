@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FilePlus, FileSpreadsheet, FileText, FolderOpen, Save } from 'lucide-react';
+import { FilePlus, FileSpreadsheet, FileText, FolderOpen, Presentation, Save } from 'lucide-react';
 import { useProcessStore } from '../../store/useProcessStore.js';
 import { useSystemStore } from '../../store/useSystemStore.js';
 import { useVfsStore } from '../../store/useVfsStore.js';
 import { DocsEditor } from './DocsEditor.jsx';
 import { csvToSheet } from './formulaEngine.js';
 import { SheetsEditor } from './SheetsEditor.jsx';
+import { SlidesEditor } from './SlidesEditor.jsx';
 
 const DEFAULT_DOC_JSON = {
   type: 'doc',
@@ -25,10 +26,44 @@ const DEFAULT_SHEET_DATA = {
   cells: {},
 };
 
+const DEFAULT_SLIDES_DATA = {
+  slides: [
+    {
+      id: 'slide_1',
+      title: 'WebOS Presentation',
+      body: '• Built on MERN Stack + MongoDB GridFS\n• Multi-window cloud workspace',
+      theme: 'slate',
+    },
+  ],
+};
+
 function parseOfficeNode(node) {
   const ext = (node.extension || '').toLowerCase();
   if (ext === '.csv') {
-    return { mode: 'sheets', docJson: DEFAULT_DOC_JSON, sheetData: csvToSheet(node.content) };
+    return {
+      mode: 'sheets',
+      docJson: DEFAULT_DOC_JSON,
+      sheetData: csvToSheet(node.content),
+      slidesData: DEFAULT_SLIDES_DATA,
+    };
+  }
+  if (ext === '.wslide') {
+    try {
+      const parsed = JSON.parse(node.content || '{}');
+      return {
+        mode: 'slides',
+        docJson: DEFAULT_DOC_JSON,
+        sheetData: DEFAULT_SHEET_DATA,
+        slidesData: parsed?.slides?.length ? parsed : DEFAULT_SLIDES_DATA,
+      };
+    } catch {
+      return {
+        mode: 'slides',
+        docJson: DEFAULT_DOC_JSON,
+        sheetData: DEFAULT_SHEET_DATA,
+        slidesData: DEFAULT_SLIDES_DATA,
+      };
+    }
   }
   if (ext === '.wsheet') {
     try {
@@ -41,9 +76,15 @@ function parseOfficeNode(node) {
           cols: parsed.cols || 10,
           cells: parsed.cells || {},
         },
+        slidesData: DEFAULT_SLIDES_DATA,
       };
     } catch {
-      return { mode: 'sheets', docJson: DEFAULT_DOC_JSON, sheetData: DEFAULT_SHEET_DATA };
+      return {
+        mode: 'sheets',
+        docJson: DEFAULT_DOC_JSON,
+        sheetData: DEFAULT_SHEET_DATA,
+        slidesData: DEFAULT_SLIDES_DATA,
+      };
     }
   }
   try {
@@ -52,12 +93,14 @@ function parseOfficeNode(node) {
       mode: 'docs',
       docJson: parsed?.type === 'doc' ? parsed : DEFAULT_DOC_JSON,
       sheetData: DEFAULT_SHEET_DATA,
+      slidesData: DEFAULT_SLIDES_DATA,
     };
   } catch {
     return {
       mode: 'docs',
       docJson: DEFAULT_DOC_JSON,
       sheetData: DEFAULT_SHEET_DATA,
+      slidesData: DEFAULT_SLIDES_DATA,
     };
   }
 }
@@ -70,6 +113,7 @@ export function OfficeSuiteApp({ win }) {
   const createNode = useVfsStore((s) => s.createNode);
   const updateNode = useVfsStore((s) => s.updateNode);
   const updateProcessTitle = useProcessStore((s) => s.updateProcessTitle);
+  const setProcessDirty = useProcessStore((s) => s.setProcessDirty);
   const addToast = useSystemStore((s) => s.addToast);
 
   const initialNode = win.launchProps?.fileNodeId
@@ -86,6 +130,9 @@ export function OfficeSuiteApp({ win }) {
   const [sheetData, setSheetData] = useState(
     initialParsed?.sheetData || DEFAULT_SHEET_DATA
   );
+  const [slidesData, setSlidesData] = useState(
+    initialParsed?.slidesData || DEFAULT_SLIDES_DATA
+  );
   const [dirty, setDirty] = useState(false);
 
   const [modal, setModal] = useState(null); // 'open' | 'save-as'
@@ -93,11 +140,12 @@ export function OfficeSuiteApp({ win }) {
   const [saveFolderId, setSaveFolderId] = useState('');
 
   useEffect(() => {
+    setProcessDirty(win.pid, dirty);
     updateProcessTitle(
       win.pid,
       `${fileName}${dirty ? ' *' : ''} — Office Suite`
     );
-  }, [fileName, dirty, win.pid, updateProcessTitle]);
+  }, [fileName, dirty, win.pid, updateProcessTitle, setProcessDirty]);
 
   const officeFiles = useMemo(
     () =>
@@ -105,7 +153,7 @@ export function OfficeSuiteApp({ win }) {
         (n) =>
           n.type === 'file' &&
           !n.isTrashed &&
-          ['.wdoc', '.wsheet', '.csv'].includes((n.extension || '').toLowerCase())
+          ['.wdoc', '.wsheet', '.wslide', '.csv'].includes((n.extension || '').toLowerCase())
       ),
     [nodes]
   );
@@ -115,29 +163,39 @@ export function OfficeSuiteApp({ win }) {
     [nodes]
   );
 
-  const serializeCurrent = () =>
-    mode === 'docs' ? JSON.stringify(docJson) : JSON.stringify(sheetData);
+  const serializeCurrent = () => {
+    if (mode === 'docs') return JSON.stringify(docJson);
+    if (mode === 'sheets') return JSON.stringify(sheetData);
+    return JSON.stringify(slidesData);
+  };
 
   const handleNew = (nextMode) => {
     setMode(nextMode);
     setNodeId(null);
-    setFileName(nextMode === 'docs' ? 'untitled.wdoc' : 'untitled.wsheet');
+    setFileName(
+      nextMode === 'docs'
+        ? 'untitled.wdoc'
+        : nextMode === 'sheets'
+          ? 'untitled.wsheet'
+          : 'untitled.wslide'
+    );
     setDocJson(DEFAULT_DOC_JSON);
     setSheetData(DEFAULT_SHEET_DATA);
+    setSlidesData(DEFAULT_SLIDES_DATA);
     setDirty(false);
   };
 
   const handleSave = async (forceSaveAs = false) => {
     if (!nodeId || forceSaveAs) {
       const docsDir = getRootFolderByName('Documents');
-      const defaultName =
-        mode === 'docs'
-          ? fileName.endsWith('.wdoc')
-            ? fileName
-            : 'document.wdoc'
-          : fileName.endsWith('.wsheet')
-            ? fileName
-            : 'spreadsheet.wsheet';
+      const extMap = { docs: '.wdoc', sheets: '.wsheet', slides: '.wslide' };
+      const fallbackMap = {
+        docs: 'document.wdoc',
+        sheets: 'spreadsheet.wsheet',
+        slides: 'presentation.wslide',
+      };
+      const expectedExt = extMap[mode];
+      const defaultName = fileName.endsWith(expectedExt) ? fileName : fallbackMap[mode];
       setSaveName(defaultName);
       setSaveFolderId(docsDir?._id || '');
       setModal('save-as');
@@ -163,6 +221,7 @@ export function OfficeSuiteApp({ win }) {
     if (!finalName) return;
     if (mode === 'docs' && !finalName.endsWith('.wdoc')) finalName += '.wdoc';
     if (mode === 'sheets' && !finalName.endsWith('.wsheet')) finalName += '.wsheet';
+    if (mode === 'slides' && !finalName.endsWith('.wslide')) finalName += '.wslide';
 
     try {
       const created = await createNode({
@@ -192,6 +251,7 @@ export function OfficeSuiteApp({ win }) {
     setFileName(node.name);
     setDocJson(parsed.docJson);
     setSheetData(parsed.sheetData);
+    setSlidesData(parsed.slidesData);
     setDirty(false);
     setModal(null);
   };
@@ -237,6 +297,20 @@ export function OfficeSuiteApp({ win }) {
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>Sheets</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (mode !== 'slides') handleNew('slides');
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-medium transition ${
+              mode === 'slides'
+                ? 'bg-amber-500/20 text-amber-400'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Presentation className="w-3.5 h-3.5" />
+            <span>Slides</span>
           </button>
         </div>
 
@@ -285,12 +359,20 @@ export function OfficeSuiteApp({ win }) {
             setDirty(true);
           }}
         />
-      ) : (
+      ) : mode === 'sheets' ? (
         <SheetsEditor
           sheetData={sheetData}
           fileName={fileName}
           onChangeSheet={(next) => {
             setSheetData(next);
+            setDirty(true);
+          }}
+        />
+      ) : (
+        <SlidesEditor
+          slidesData={slidesData}
+          onChangeSlides={(next) => {
+            setSlidesData(next);
             setDirty(true);
           }}
         />
@@ -306,7 +388,7 @@ export function OfficeSuiteApp({ win }) {
             className="w-full max-w-md os-glass rounded-2xl p-4 shadow-2xl animate-os-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-sm font-semibold mb-3">Open Office File (.wdoc / .wsheet / .csv)</h3>
+            <h3 className="text-sm font-semibold mb-3">Open Office File (.wdoc / .wsheet / .wslide / .csv)</h3>
             <div className="max-h-60 overflow-y-auto space-y-1">
               {officeFiles.length === 0 ? (
                 <p className="text-center py-6 text-[var(--text-secondary)]">
@@ -342,7 +424,9 @@ export function OfficeSuiteApp({ win }) {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm os-glass rounded-2xl p-4 shadow-2xl space-y-3 animate-os-in"
           >
-            <h3 className="text-sm font-semibold">Save {mode === 'docs' ? 'Document' : 'Spreadsheet'}</h3>
+            <h3 className="text-sm font-semibold">
+              Save {mode === 'docs' ? 'Document' : mode === 'sheets' ? 'Spreadsheet' : 'Presentation'}
+            </h3>
             <div>
               <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
                 Folder

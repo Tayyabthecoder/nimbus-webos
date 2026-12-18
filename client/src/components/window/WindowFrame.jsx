@@ -27,9 +27,21 @@ export function WindowFrame({ win, children }) {
   const snapWindow = useWindowStore((s) => s.snapWindow);
   const updateWindowGeometry = useWindowStore((s) => s.updateWindowGeometry);
   const terminateProcess = useProcessStore((s) => s.terminateProcess);
+  const isDirty = useProcessStore(
+    (s) => Boolean(s.processes.find((p) => p.pid === win.pid)?.dirty)
+  );
 
   const [snapPreview, setSnapPreview] = useState(null);
+  const [confirmClose, setConfirmClose] = useState(false);
   const dragStateRef = useRef(null);
+
+  const handleCloseClick = () => {
+    if (isDirty) {
+      setConfirmClose(true);
+    } else {
+      terminateProcess(win.pid);
+    }
+  };
 
   if (win.isMinimized) return null;
 
@@ -249,7 +261,7 @@ export function WindowFrame({ win, children }) {
             </button>
             <button
               type="button"
-              onClick={() => terminateProcess(win.pid)}
+              onClick={handleCloseClick}
               className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:bg-rose-500 hover:text-white transition"
               title="Close"
             >
@@ -259,7 +271,37 @@ export function WindowFrame({ win, children }) {
         </div>
 
         {/* App Content Body */}
-        <div className="flex-1 min-h-0 overflow-hidden bg-transparent">{children}</div>
+        <div className="relative flex-1 min-h-0 overflow-hidden bg-transparent">
+          {children}
+          {confirmClose && (
+            <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+              <div className="w-full max-w-xs os-glass rounded-2xl p-4 shadow-2xl space-y-3 text-xs">
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Unsaved Changes
+                </h3>
+                <p className="text-[var(--text-secondary)] leading-relaxed">
+                  You have unsaved edits in <span className="font-medium text-[var(--text-primary)]">{win.title}</span>. Close without saving?
+                </p>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClose(false)}
+                    className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] transition"
+                  >
+                    Keep Editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => terminateProcess(win.pid)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 text-white font-semibold transition"
+                  >
+                    Discard &amp; Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* 8-Edge Resize Handles */}
         {!win.isMaximized &&
