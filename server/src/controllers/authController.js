@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import Setting from '../models/Setting.js';
 import User, { PLAN_QUOTA_BYTES } from '../models/User.js';
+import { logAudit } from '../services/auditService.js';
 import { seedUserWorkspace } from '../services/vfsSeedService.js';
 
 function signToken(userId) {
@@ -62,6 +63,15 @@ export async function register(req, res) {
   const settings = await seedUserWorkspace(user._id, user.username);
   const token = signToken(user._id);
 
+  await logAudit({
+    userId: user._id,
+    action: 'auth.register',
+    targetType: 'user',
+    targetId: user._id,
+    summary: `Registered account "${user.username}"`,
+    req,
+  });
+
   res.status(201).json({
     token,
     user: formatUser(user),
@@ -99,6 +109,14 @@ export async function login(req, res) {
   }
 
   const token = signToken(user._id);
+  await logAudit({
+    userId: user._id,
+    action: 'auth.login',
+    targetType: 'user',
+    targetId: user._id,
+    summary: `Signed in as "${user.username}"`,
+    req,
+  });
   res.json({
     token,
     user: formatUser(user),
@@ -130,6 +148,15 @@ export async function guestLogin(req, res) {
 
   const settings = await seedUserWorkspace(user._id, 'Guest');
   const token = signToken(user._id);
+
+  await logAudit({
+    userId: user._id,
+    action: 'auth.guest',
+    targetType: 'user',
+    targetId: user._id,
+    summary: `Started guest workspace "${user.username}"`,
+    req,
+  });
 
   res.status(201).json({
     token,
@@ -208,6 +235,15 @@ export async function changePassword(req, res) {
 
   user.passwordHash = await bcrypt.hash(newPassword, 10);
   await user.save();
+
+  await logAudit({
+    userId: user._id,
+    action: 'auth.password_changed',
+    targetType: 'user',
+    targetId: user._id,
+    summary: 'Updated account password',
+    req,
+  });
 
   res.json({ message: 'Password updated successfully' });
 }

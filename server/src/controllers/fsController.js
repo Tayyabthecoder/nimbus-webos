@@ -1,8 +1,10 @@
 import path from 'path';
 import mongoose from 'mongoose';
 import FsNode from '../models/FsNode.js';
+import { logAudit } from '../services/auditService.js';
 import { cloneGridFsFile, deleteGridFsFile } from '../services/gridfsService.js';
 import { assertWithinQuota, getUserQuotaLimit } from '../services/quotaService.js';
+import { emitUserEvent } from '../services/realtimeService.js';
 
 const PROTECTED_ROOT_NAMES = new Set(['Desktop', 'Documents', 'Media', 'Trash']);
 
@@ -176,6 +178,7 @@ export async function createNode(req, res) {
     content: safeContent,
   });
 
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'create', nodeId: node._id });
   res.status(201).json({ node });
 }
 
@@ -279,6 +282,7 @@ export async function updateNode(req, res) {
 
   await node.save();
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'update', nodeId: node._id });
   res.json({ node, nodes });
 }
 
@@ -388,6 +392,7 @@ export async function copyNode(req, res) {
   const uniqueTopName = await buildUniqueName(destParentId, source.name);
   const created = await cloneRecursive(source, destParentId, uniqueTopName);
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'copy', nodeId: created._id });
   res.status(201).json({ node: created, nodes });
 }
 
@@ -421,6 +426,16 @@ export async function deleteNodePermanent(req, res) {
   const idsToDelete = subtree.map((item) => item._id);
   await FsNode.deleteMany({ _id: { $in: idsToDelete }, userId: req.user._id });
 
+  await logAudit({
+    userId: req.user._id,
+    action: 'fs.delete_permanent',
+    targetType: node.type,
+    targetId: node._id,
+    summary: `Permanently deleted "${node.name}" (${idsToDelete.length} node(s))`,
+    req,
+  });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'delete', nodeId: node._id });
+
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
   res.json({ deletedCount: idsToDelete.length, nodes });
 }
@@ -436,6 +451,14 @@ export async function emptyTrash(req, res) {
     }
   }
   const result = await FsNode.deleteMany({ userId: req.user._id, isTrashed: true });
+  await logAudit({
+    userId: req.user._id,
+    action: 'fs.empty_trash',
+    targetType: 'folder',
+    summary: `Emptied Trash (${result.deletedCount} node(s) removed)`,
+    req,
+  });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'empty_trash' });
   const nodes = await FsNode.find({ userId: req.user._id }).sort({ type: -1, name: 1 });
   res.json({ deletedCount: result.deletedCount, nodes });
 }

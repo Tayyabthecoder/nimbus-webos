@@ -1,4 +1,5 @@
 import Setting from '../models/Setting.js';
+import { emitUserEvent } from '../services/realtimeService.js';
 import { seedUserWorkspace } from '../services/vfsSeedService.js';
 
 const ALLOWED_SETTING_KEYS = [
@@ -40,6 +41,11 @@ export async function updateSettings(req, res) {
 
   if (!settings) {
     return res.status(404).json({ message: 'Settings record not found' });
+  }
+
+  const hasVisualUpdate = Object.keys(updates).some((k) => k !== 'windowSession');
+  if (hasVisualUpdate) {
+    emitUserEvent(req.user._id, 'settings:changed', { settings });
   }
 
   res.json({ settings });

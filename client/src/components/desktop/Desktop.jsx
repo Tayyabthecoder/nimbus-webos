@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, FileText, Film, Folder } from 'lucide-react';
+import { getStoredToken } from '../../api/client.js';
 import { getAppById } from '../../config/appRegistry.js';
 import { getWallpaperStyle } from '../../config/wallpapers.js';
 import { useProcessStore } from '../../store/useProcessStore.js';
@@ -34,6 +35,37 @@ export function Desktop() {
 
   useEffect(() => {
     fetchTree();
+  }, [fetchTree]);
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return undefined;
+
+    const es = new EventSource(`/api/events/stream?token=${encodeURIComponent(token)}`);
+    let syncTimer = null;
+
+    es.addEventListener('vfs:changed', () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        fetchTree();
+      }, 250);
+    });
+
+    es.addEventListener('settings:changed', (ev) => {
+      try {
+        const parsed = JSON.parse(ev.data || '{}');
+        if (parsed.settings) {
+          useSystemStore.getState().hydrateSettings(parsed.settings);
+        }
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    });
+
+    return () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      es.close();
+    };
   }, [fetchTree]);
 
   useEffect(() => {

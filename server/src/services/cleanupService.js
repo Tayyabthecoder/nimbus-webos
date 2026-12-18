@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
+import AuditLog from '../models/AuditLog.js';
 import FsNode from '../models/FsNode.js';
 import Setting from '../models/Setting.js';
+import ShareLink from '../models/ShareLink.js';
 import User from '../models/User.js';
 import { deleteGridFsFile } from './gridfsService.js';
 
@@ -25,6 +27,8 @@ export async function cleanupOrphanedGuestData() {
 
   const nodeRes = await FsNode.deleteMany({ userId: { $nin: existingUserIds } });
   const settingRes = await Setting.deleteMany({ userId: { $nin: existingUserIds } });
+  await ShareLink.deleteMany({ userId: { $nin: existingUserIds } });
+  await AuditLog.deleteMany({ userId: { $nin: existingUserIds } });
 
   if (nodeRes.deletedCount > 0 || settingRes.deletedCount > 0) {
     console.log(

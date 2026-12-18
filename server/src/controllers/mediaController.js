@@ -3,7 +3,10 @@ import path from 'path';
 import { Readable } from 'stream';
 import { getGridFSBucket } from '../config/db.js';
 import FsNode from '../models/FsNode.js';
+import { logAudit } from '../services/auditService.js';
+import { streamGridFsToResponse } from '../services/gridfsService.js';
 import { assertWithinQuota, getUserQuotaLimit } from '../services/quotaService.js';
+import { emitUserEvent } from '../services/realtimeService.js';
 
 async function resolveUniqueFilename(userId, parentId, originalName) {
   const ext = path.extname(originalName);
@@ -97,6 +100,16 @@ export async function uploadMedia(req, res) {
     gridFsId,
   });
 
+  await logAudit({
+    userId: req.user._id,
+    action: 'fs.upload',
+    targetType: 'file',
+    targetId: node._id,
+    summary: `Uploaded "${node.name}" (${req.file.size} bytes) to GridFS`,
+    req,
+  });
+  emitUserEvent(req.user._id, 'vfs:changed', { reason: 'upload', nodeId: node._id });
+
   res.status(201).json({ node });
 }
 
@@ -152,52 +165,5 @@ export async function streamMedia(req, res) {
     return res.status(404).json({ message: 'Media file not found or access denied' });
   }
 
-  const bucket = getGridFSBucket();
-  const files = await bucket.find({ _id: objectId }).toArray();
-  if (!files || files.length === 0) {
-    return res.status(404).json({ message: 'Binary stream missing in GridFS' });
-  }
-
-  const fileDoc = files[0];
-  const fileSize = fileDoc.length;
-  const contentType = ownerNode.mimeType || fileDoc.contentType || 'application/octet-stream';
-  const range = req.headers.range;
-
-  if (range) {
-    const parts = range.replace(/bytes=/, '').split('-');
-    const start = parseInt(parts[0], 10);
-    const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-
-    if (Number.isNaN(start) || start >= fileSize || end >= fileSize || start > end) {
-      res.status(416).set('Content-Range', `bytes */${fileSize}`);
-      return res.end();
-    }
-
-    const chunkSize = end - start + 1;
-    res.writeHead(206, {
-      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-      'Accept-Ranges': 'bytes',
-      'Content-Length': chunkSize,
-      'Content-Type': contentType,
-      'Cache-Control': 'private, max-age=3600',
-    });
-
-    const downloadStream = bucket.openDownloadStream(objectId, {
-      start,
-      end: end + 1,
-    });
-    downloadStream.on('error', () => res.end());
-    downloadStream.pipe(res);
-  } else {
-    res.writeHead(200, {
-      'Content-Length': fileSize,
-      'Content-Type': contentType,
-      'Accept-Ranges': 'bytes',
-      'Cache-Control': 'private, max-age=3600',
-    });
-
-    const downloadStream = bucket.openDownloadStream(objectId);
-    downloadStream.on('error', () => res.end());
-    downloadStream.pipe(res);
-  }
+  return streamGridFsToResponse(objectId, ownerNode.mimeType, req, res);
 }
