@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, Folder } from 'lucide-react';
+import { FileSpreadsheet, FileText, Film, Folder } from 'lucide-react';
 import { getAppById } from '../../config/appRegistry.js';
 import { getWallpaperStyle } from '../../config/wallpapers.js';
 import { useProcessStore } from '../../store/useProcessStore.js';
@@ -93,6 +93,10 @@ export function Desktop() {
               <div className="w-11 h-11 rounded-xl os-glass flex items-center justify-center shadow-lg group-hover:scale-105 transition">
                 {node.type === 'folder' ? (
                   <Folder className="w-6 h-6 text-sky-400 fill-sky-400/20" />
+                ) : ['.wdoc', '.wsheet', '.csv'].includes((node.extension || '').toLowerCase()) ? (
+                  <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
+                ) : node.gridFsId ? (
+                  <Film className="w-6 h-6 text-rose-400" />
                 ) : (
                   <FileText className="w-6 h-6 text-amber-400" />
                 )}

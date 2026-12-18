@@ -46,6 +46,89 @@ export async function seedUserWorkspace(userId, username) {
     '- **Settings**: Customize Dark/Light mode, accent color, and wallpapers.',
   ].join('\n');
 
+  const sampleWdoc = JSON.stringify({
+    type: 'doc',
+    content: [
+      {
+        type: 'heading',
+        attrs: { level: 1 },
+        content: [{ type: 'text', text: 'WebOS Capstone Overview' }],
+      },
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'WebOS is a full-stack browser desktop built on the MERN stack with MongoDB GridFS media streaming, a Virtual File System, and live process management.',
+          },
+        ],
+      },
+      {
+        type: 'heading',
+        attrs: { level: 2 },
+        content: [{ type: 'text', text: 'Key Highlights' }],
+      },
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'Multi-window desktop with edge snapping and Alt+Tab switching' }],
+              },
+            ],
+          },
+          {
+            type: 'listItem',
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'Terminal connected to VFS and Process Manager (ps / kill)' }],
+              },
+            ],
+          },
+          {
+            type: 'listItem',
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: '2-in-1 Office Suite with rich Docs and formula-driven Sheets' }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  const sampleWsheet = JSON.stringify({
+    rows: 20,
+    cols: 10,
+    cells: {
+      A1: { raw: 'Module', bold: true },
+      B1: { raw: 'Hours', bold: true },
+      C1: { raw: 'Progress (%)', bold: true },
+      A2: { raw: 'OS Kernel & Auth' },
+      B2: { raw: '18' },
+      C2: { raw: '100' },
+      A3: { raw: 'Window Manager & VFS' },
+      B3: { raw: '24' },
+      C3: { raw: '100' },
+      A4: { raw: 'Terminal & GridFS Media' },
+      B4: { raw: '22' },
+      C4: { raw: '100' },
+      A5: { raw: 'Office Suite & Polish' },
+      B5: { raw: '20' },
+      C5: { raw: '100' },
+      A7: { raw: 'Total Hours', bold: true },
+      B7: { raw: '=SUM(B2:B5)', bold: true },
+      A8: { raw: 'Avg Progress (%)', bold: true },
+      C8: { raw: '=AVG(C2:C5)', bold: true },
+    },
+  });
+
   await FsNode.insertMany([
     {
       userId,
@@ -75,11 +158,30 @@ export async function seedUserWorkspace(userId, username) {
       mimeType: 'text/plain',
       extension: '.txt',
       size: 46,
-      content: 'Semester Project Checklist:\n- Phase 1 Complete\n',
+      content: 'Semester Project Checklist:\n- Phase 4 Complete\n',
+    },
+    {
+      userId,
+      name: 'project-proposal.wdoc',
+      type: 'file',
+      parentId: documentsDir._id,
+      mimeType: 'application/vnd.webos.doc+json',
+      extension: '.wdoc',
+      size: Buffer.byteLength(sampleWdoc, 'utf8'),
+      content: sampleWdoc,
+    },
+    {
+      userId,
+      name: 'project-metrics.wsheet',
+      type: 'file',
+      parentId: documentsDir._id,
+      mimeType: 'application/vnd.webos.sheet+json',
+      extension: '.wsheet',
+      size: Buffer.byteLength(sampleWsheet, 'utf8'),
+      content: sampleWsheet,
     },
   ]);
 
-  // Keep mediaDir & trashDir referenced cleanly so linter/reviewers see all 4 seeded roots
   void mediaDir;
   void trashDir;
 
