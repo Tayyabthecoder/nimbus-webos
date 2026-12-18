@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme='dark'] {
+  --bg-desktop: #0b0f17;
+  --surface-window: rgba(18, 24, 38, 0.84);
+  --surface-elevated: rgba(25, 33, 52, 0.9);
+  --surface-hover: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --text-primary: #f3f6fc;
+  --text-secondary: #9ba6bd;
+  --accent: #38bdf8;
+  --danger: #f43f5e;
+  --success: #10b981;
+  --shadow-window: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='light'] {
+  --bg-desktop: #e2e8f0;
+  --surface-window: rgba(248, 250, 252, 0.88);
+  --surface-elevated: rgba(255, 255, 255, 0.92);
+  --surface-hover: rgba(15, 23, 42, 0.06);
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent: #0284c7;
+  --danger: #e11d48;
+  --success: #059669;
+  --shadow-window: 0 20px 50px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-desktop);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.os-glass {
+  background: var(--surface-elevated);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-subtle);
+}
+
+.os-window-surface {
+  background: var(--surface-window);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: var(--shadow-window);
+}
+
+@keyframes osFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-os-in {
+  animation: osFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

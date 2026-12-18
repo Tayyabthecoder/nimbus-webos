@@ -1,0 +1,78 @@
+export const APP_REGISTRY = [
+  {
+    id: 'file-explorer',
+    name: 'File Explorer',
+    icon: 'FolderOpen',
+    color: '#38BDF8',
+    description: 'Browse MongoDB Virtual File System & upload media',
+    defaultSize: { width: 860, height: 540 },
+    supportedExtensions: [],
+  },
+  {
+    id: 'notepad',
+    name: 'Notepad',
+    icon: 'FileText',
+    color: '#F59E0B',
+    description: 'Multi-tab plain text & markdown editor',
+    defaultSize: { width: 720, height: 500 },
+    supportedExtensions: ['.txt', '.md', '.log', '.js', '.json'],
+  },
+  {
+    id: 'office-suite',
+    name: 'Office Suite',
+    icon: 'FileSpreadsheet',
+    color: '#10B981',
+    description: '2-in-1 Docs & Sheets productivity studio',
+    defaultSize: { width: 920, height: 600 },
+    supportedExtensions: ['.wdoc', '.wsheet', '.csv'],
+  },
+  {
+    id: 'media-viewer',
+    name: 'Media Viewer',
+    icon: 'Film',
+    color: '#F43F5E',
+    description: 'Images, audio, and GridFS video streaming',
+    defaultSize: { width: 780, height: 520 },
+    supportedExtensions: ['.png', '.jpg', '.jpeg', '.webp', '.mp3', '.wav', '.mp4', '.webm'],
+  },
+  {
+    id: 'terminal',
+    name: 'Terminal',
+    icon: 'Terminal',
+    color: '#22D3EE',
+    description: 'VFS shell & process control (ls, cd, ps, kill)',
+    defaultSize: { width: 700, height: 440 },
+    supportedExtensions: [],
+  },
+  {
+    id: 'calculator',
+    name: 'Calculator',
+    icon: 'Calculator',
+    color: '#818CF8',
+    description: 'Standard & scientific calculator with history',
+    defaultSize: { width: 360, height: 500 },
+    supportedExtensions: [],
+  },
+  {
+    id: 'task-manager',
+    name: 'Task Manager',
+    icon: 'Activity',
+    color: '#FB7185',
+    description: 'Monitor running processes, PIDs & End Task',
+    defaultSize: { width: 680, height: 460 },
+    supportedExtensions: [],
+  },
+  {
+    id: 'settings',
+    name: 'Settings',
+    icon: 'Settings',
+    color: '#94A3B8',
+    description: 'Themes, wallpapers, profile & storage stats',
+    defaultSize: { width: 760, height: 520 },
+    supportedExtensions: [],
+  },
+];
+
+export function getAppById(appId) {
+  return APP_REGISTRY.find((app) => app.id === appId) || null;
+}
